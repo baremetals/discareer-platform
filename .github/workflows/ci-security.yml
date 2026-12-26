@@ -27,7 +27,8 @@ jobs:
           ./kubeconform -strict -summary -ignore-missing-schemas \
             platform/k8s/gateway/ \
             platform/k8s/security/ \
-            platform/k8s/observability/
+            platform/k8s/observability/ \
+            platform/k8s/messaging/
           kubectl kustomize services/core-api/deploy/overlays/local | ./kubeconform -strict -summary -ignore-missing-schemas
           kubectl kustomize services/billing-service/deploy/overlays/local | ./kubeconform -strict -summary -ignore-missing-schemas
 

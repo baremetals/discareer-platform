@@ -7,12 +7,14 @@ on:
       - "services/core-api/**"
       - "packages/proto/**"
       - "packages/observability/**"
+      - "packages/events/**"
       - ".github/workflows/ci-core-api.yml"
   pull_request:
     paths:
       - "services/core-api/**"
       - "packages/proto/**"
       - "packages/observability/**"
+      - "packages/events/**"
       - ".github/workflows/ci-core-api.yml"
 
 jobs:

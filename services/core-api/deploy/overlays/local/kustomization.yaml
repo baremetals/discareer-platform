@@ -24,3 +24,5 @@ patches:
             value: "otel-lgtm.observability.svc.cluster.local:4317"
           - name: OTEL_EXPORTER_OTLP_INSECURE
             value: "true"
+          - name: RABBITMQ_URL
+            value: "amqp://discareer:discareer@rabbitmq.messaging.svc.cluster.local:5672/"

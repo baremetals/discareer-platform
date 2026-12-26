@@ -14,7 +14,10 @@ import (
 	"discareer.co.uk/core-api/internal/ports"
 )
 
-const MaxOTPAttempts = 5
+const (
+	MaxOTPAttempts = 5
+	otpTTL         = 5 * time.Minute
+)
 
 var ErrInvalidOTP = errors.New("invalid or expired otp")
 
@@ -22,6 +25,7 @@ type AuthService struct {
 	users       ports.UserRepository
 	otpStore    ports.OTPStore
 	tokenIssuer ports.TokenIssuer
+	publisher   ports.EventPublisher
 	logDevOTP   bool
 }
 
@@ -29,12 +33,14 @@ func NewAuthService(
 	users ports.UserRepository,
 	otpStore ports.OTPStore,
 	tokenIssuer ports.TokenIssuer,
+	publisher ports.EventPublisher,
 	logDevOTP bool,
 ) *AuthService {
 	return &AuthService{
 		users:       users,
 		otpStore:    otpStore,
 		tokenIssuer: tokenIssuer,
+		publisher:   publisher,
 		logDevOTP:   logDevOTP,
 	}
 }
@@ -43,7 +49,6 @@ func (s *AuthService) RequestLoginOTP(ctx context.Context, email string) error {
 	norm := strings.ToLower(strings.TrimSpace(email))
 	if _, err := s.users.GetByEmail(ctx, norm); err != nil {
 		if errors.Is(err, domain.ErrUserNotFound) {
-			// Prevent account enumeration: silently succeed for unknown emails.
 			return nil
 		}
 		return err
@@ -55,8 +60,14 @@ func (s *AuthService) RequestLoginOTP(ctx context.Context, email string) error {
 	}
 	code := fmt.Sprintf("%06d", n.Int64())
 
-	if err := s.otpStore.Set(ctx, norm, code, 5*time.Minute); err != nil {
+	if err := s.otpStore.Set(ctx, norm, code, otpTTL); err != nil {
 		return fmt.Errorf("store otp: %w", err)
+	}
+
+	if s.publisher != nil {
+		if err := s.publisher.PublishLoginOTPRequested(ctx, norm, code, otpTTL); err != nil {
+			return fmt.Errorf("publish otp event: %w", err)
+		}
 	}
 
 	if s.logDevOTP {

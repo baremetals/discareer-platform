@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -17,11 +19,32 @@ import (
 	grpcadapter "discareer.co.uk/core-api/internal/adapters/grpc"
 	httpadapter "discareer.co.uk/core-api/internal/adapters/http"
 	"discareer.co.uk/core-api/internal/adapters/postgres"
+	rabbitmqadapter "discareer.co.uk/core-api/internal/adapters/rabbitmq"
 	redisadapter "discareer.co.uk/core-api/internal/adapters/redis"
 	"discareer.co.uk/core-api/internal/application"
+	"discareer.co.uk/core-api/internal/ports"
 	"discareer.co.uk/observability"
 	corev1 "discareer.co.uk/proto/discareer/core/v1"
 )
+
+type eventBus interface {
+	ports.EventPublisher
+	Ping(ctx context.Context) error
+	Close() error
+}
+
+func initEventBus() (eventBus, error) {
+	provider := strings.ToLower(strings.TrimSpace(os.Getenv("EVENT_BUS_PROVIDER")))
+	if provider == "" {
+		provider = "rabbitmq"
+	}
+	switch provider {
+	case "rabbitmq":
+		return rabbitmqadapter.NewPublisher(os.Getenv("RABBITMQ_URL"))
+	default:
+		return nil, fmt.Errorf("unsupported EVENT_BUS_PROVIDER %q (supported: rabbitmq)", provider)
+	}
+}
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -60,8 +83,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	bus, err := initEventBus()
+	if err != nil {
+		logger.Error("failed to connect to event bus", "err", err)
+		os.Exit(1)
+	}
+	defer bus.Close()
+
 	logDevOTP := os.Getenv("LOG_DEV_OTP") == "true"
-	authSvc := application.NewAuthService(repo, otpStore, tokenIssuer, logDevOTP)
+	authSvc := application.NewAuthService(repo, otpStore, tokenIssuer, bus, logDevOTP)
 
 	grpcLis, err := net.Listen("tcp", ":50051")
 	if err != nil {
@@ -86,6 +116,7 @@ func main() {
 		"core-api",
 		httpadapter.DependencyCheck{Name: "postgres", Ping: repo.Ping},
 		httpadapter.DependencyCheck{Name: "redis", Ping: otpStore.Ping},
+		httpadapter.DependencyCheck{Name: "event_bus", Ping: bus.Ping},
 	).RegisterRoutes(mux)
 	httpadapter.NewUserHandler(repo).RegisterRoutes(mux)
 	httpadapter.NewAuthHandler(authSvc).RegisterRoutes(mux)

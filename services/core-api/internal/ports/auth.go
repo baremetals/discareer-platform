@@ -21,3 +21,7 @@ type AuthTokens struct {
 type TokenIssuer interface {
 	IssueTokens(ctx context.Context, firebaseUID string) (*AuthTokens, error)
 }
+
+type EventPublisher interface {
+	PublishLoginOTPRequested(ctx context.Context, email, code string, ttl time.Duration) error
+}

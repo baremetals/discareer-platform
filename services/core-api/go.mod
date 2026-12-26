@@ -5,11 +5,15 @@ go 1.27.5
 replace discareer.co.uk/proto => ../../packages/proto/gen/go
 
 require (
+	discareer.co.uk/events v0.0.0-00010101000000-000000000000
 	discareer.co.uk/observability v0.0.0-00010101000000-000000000000
 	discareer.co.uk/proto v0.0.0-00010101000000-000000000000
 	firebase.google.com/go/v4 v4.23.0
 	github.com/jackc/pgx/v5 v5.14.0
+	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/redis/go-redis/v9 v9.24.1
+	go.opentelemetry.io/otel v1.48.0
+	go.opentelemetry.io/otel/trace v1.48.0
 	google.golang.org/api v0.318.0
 	google.golang.org/grpc v1.86.0
 )
@@ -53,7 +57,6 @@ require (
 	go.opentelemetry.io/contrib/detectors/gcp v1.47.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0 // indirect
-	go.opentelemetry.io/otel v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.48.0 // indirect
@@ -61,7 +64,6 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk/metric v1.48.0 // indirect
-	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
@@ -79,3 +81,5 @@ require (
 )
 
 replace discareer.co.uk/observability => ../../packages/observability
+
+replace discareer.co.uk/events => ../../packages/events

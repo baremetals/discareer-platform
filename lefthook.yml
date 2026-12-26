@@ -8,6 +8,14 @@ pre-commit:
       glob: "packages/proto/**/*.proto"
       run: cd packages/proto && buf lint
 
+    events-go:
+      glob: "packages/events/**/*.go"
+      run: |
+        cd packages/events
+        test -z "$(gofmt -l .)" || (echo "Run gofmt -w ." && gofmt -l . && exit 1)
+        go vet ./...
+        go test -race ./...
+
     observability-go:
       glob: "packages/observability/**/*.go"
       run: |
@@ -39,6 +47,7 @@ pre-commit:
         kubeconform -strict -summary -ignore-missing-schemas \
           platform/k8s/gateway/ \
           platform/k8s/security/ \
-          platform/k8s/observability/
+          platform/k8s/observability/ \
+          platform/k8s/messaging/
         kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
         kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas

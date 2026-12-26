@@ -1,6 +1,6 @@
 CLUSTER_NAME := discareer-local
 
-.PHONY: cluster-up gateway-up secrets-up obs-up grafana deploy-core deploy-billing status test lint scan cluster-down
+.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing status test lint scan cluster-down
 
 cluster-up:
 	kind create cluster --config local/kind-config.yaml
@@ -31,6 +31,14 @@ grafana:
 	@echo "Opening Grafana at http://localhost:3000 (admin / admin)"
 	kubectl port-forward -n observability svc/otel-lgtm 3000:3000
 
+mq-up:
+	kubectl apply -f platform/k8s/messaging/local-rabbitmq.yaml
+	kubectl wait --timeout=5m -n messaging deployment/rabbitmq --for=condition=Available
+
+rabbitmq:
+	@echo "Opening RabbitMQ Management UI at http://localhost:15672 (discareer / discareer)"
+	kubectl port-forward -n messaging svc/rabbitmq 15672:15672
+
 deploy-core:
 	docker build -f services/core-api/Dockerfile -t discareer/core-api:local .
 	kind load docker-image discareer/core-api:local --name $(CLUSTER_NAME)
@@ -51,19 +59,22 @@ status:
 
 test:
 	cd packages/proto && buf lint
+	cd packages/events && go test -v -race ./...
 	cd packages/observability && go test -v -race ./...
 	cd services/core-api && go test -v -race ./...
 	cd services/billing-service && go test -v -race ./...
 
 lint:
 	cd packages/proto && buf lint
+	cd packages/events && go vet ./...
 	cd packages/observability && go vet ./...
 	cd services/core-api && go vet ./...
 	cd services/billing-service && go vet ./...
 	kubeconform -strict -summary -ignore-missing-schemas \
 		platform/k8s/gateway/ \
 		platform/k8s/security/ \
-		platform/k8s/observability/
+		platform/k8s/observability/ \
+		platform/k8s/messaging/
 	kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 	kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 
