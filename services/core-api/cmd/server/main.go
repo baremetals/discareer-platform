@@ -19,6 +19,7 @@ import (
 	"discareer.co.uk/core-api/internal/adapters/postgres"
 	redisadapter "discareer.co.uk/core-api/internal/adapters/redis"
 	"discareer.co.uk/core-api/internal/application"
+	"discareer.co.uk/observability"
 	corev1 "discareer.co.uk/proto/discareer/core/v1"
 )
 
@@ -28,6 +29,12 @@ func main() {
 
 	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancelStartup()
+
+	shutdownOtel, err := observability.Init(startupCtx, "core-api")
+	if err != nil {
+		logger.Error("failed to init observability", "err", err)
+		os.Exit(1)
+	}
 
 	repo, err := postgres.NewUserRepo(startupCtx, os.Getenv("DATABASE_URL"))
 	if err != nil {
@@ -61,9 +68,8 @@ func main() {
 		logger.Error("failed to listen on grpc port", "err", err)
 		os.Exit(1)
 	}
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(observability.GRPCServerOptions("core-api")...)
 	corev1.RegisterUserServiceServer(grpcServer, grpcadapter.NewUserServer(repo))
-
 	if os.Getenv("ENABLE_GRPC_REFLECTION") == "true" {
 		reflection.Register(grpcServer)
 	}
@@ -86,7 +92,7 @@ func main() {
 
 	httpServer := &http.Server{
 		Addr:              ":8000",
-		Handler:           mux,
+		Handler:           observability.HTTPMiddleware("core-api", mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -120,4 +126,8 @@ func main() {
 		logger.Warn("forcing gRPC stop after timeout")
 		grpcServer.Stop()
 	}
+
+	otelCtx, otelCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer otelCancel()
+	_ = shutdownOtel(otelCtx)
 }

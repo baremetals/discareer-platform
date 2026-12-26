@@ -5,3 +5,4 @@ resources:
   - service.yaml
   - routes.yaml
   - external-secret.yaml
+  - resilience.yaml

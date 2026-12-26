@@ -3,6 +3,7 @@ ENV GOTOOLCHAIN=auto
 WORKDIR /workspace
 
 COPY packages/proto/gen/go ./packages/proto/gen/go
+COPY packages/observability ./packages/observability
 COPY services/core-api/go.mod services/core-api/go.sum ./services/core-api/
 
 WORKDIR /workspace/services/core-api

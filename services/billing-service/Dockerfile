@@ -3,6 +3,7 @@ ENV GOTOOLCHAIN=auto
 WORKDIR /workspace
 
 COPY packages/proto/gen/go ./packages/proto/gen/go
+COPY packages/observability ./packages/observability
 COPY services/billing-service/go.mod services/billing-service/go.sum ./services/billing-service/
 
 WORKDIR /workspace/services/billing-service

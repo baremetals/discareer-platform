@@ -6,11 +6,13 @@ on:
     paths:
       - "services/billing-service/**"
       - "packages/proto/**"
+      - "packages/observability/**"
       - ".github/workflows/ci-billing-service.yml"
   pull_request:
     paths:
       - "services/billing-service/**"
       - "packages/proto/**"
+      - "packages/observability/**"
       - ".github/workflows/ci-billing-service.yml"
 
 jobs:

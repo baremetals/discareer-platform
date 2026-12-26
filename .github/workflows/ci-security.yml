@@ -24,7 +24,10 @@ jobs:
       - name: Validate Kubernetes manifests (kubeconform + kustomize)
         run: |
           curl -sSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar xz
-          ./kubeconform -strict -summary -ignore-missing-schemas platform/k8s/gateway/ platform/k8s/security/
+          ./kubeconform -strict -summary -ignore-missing-schemas \
+            platform/k8s/gateway/ \
+            platform/k8s/security/ \
+            platform/k8s/observability/
           kubectl kustomize services/core-api/deploy/overlays/local | ./kubeconform -strict -summary -ignore-missing-schemas
           kubectl kustomize services/billing-service/deploy/overlays/local | ./kubeconform -strict -summary -ignore-missing-schemas
 

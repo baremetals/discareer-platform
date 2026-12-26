@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"discareer.co.uk/billing-service/internal/domain"
+	"discareer.co.uk/observability"
 	corev1 "discareer.co.uk/proto/discareer/core/v1"
 )
 
@@ -20,11 +21,12 @@ type UserClient struct {
 }
 
 func NewUserClient(target string) (*UserClient, error) {
-	conn, err := grpc.NewClient(
-		target,
+	opts := append([]grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDefaultServiceConfig(`{"loadBalancingConfig": [{"round_robin":{}}]}`),
-	)
+	}, observability.GRPCDialOptions()...)
+
+	conn, err := grpc.NewClient(target, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("create core-api grpc client: %w", err)
 	}

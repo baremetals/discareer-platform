@@ -13,6 +13,7 @@ import (
 	httpadapter "discareer.co.uk/billing-service/internal/adapters/http"
 	"discareer.co.uk/billing-service/internal/adapters/postgres"
 	"discareer.co.uk/billing-service/internal/application"
+	"discareer.co.uk/observability"
 )
 
 func main() {
@@ -21,6 +22,12 @@ func main() {
 
 	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancelStartup()
+
+	shutdownOtel, err := observability.Init(startupCtx, "billing-service")
+	if err != nil {
+		logger.Error("failed to init observability", "err", err)
+		os.Exit(1)
+	}
 
 	subRepo, err := postgres.NewSubscriptionRepo(startupCtx, os.Getenv("DATABASE_URL"))
 	if err != nil {
@@ -48,7 +55,7 @@ func main() {
 
 	httpServer := &http.Server{
 		Addr:              ":8001",
-		Handler:           mux,
+		Handler:           observability.HTTPMiddleware("billing-service", mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -70,4 +77,8 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(ctx)
+
+	otelCtx, otelCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer otelCancel()
+	_ = shutdownOtel(otelCtx)
 }

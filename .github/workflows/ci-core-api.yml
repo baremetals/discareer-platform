@@ -6,11 +6,13 @@ on:
     paths:
       - "services/core-api/**"
       - "packages/proto/**"
+      - "packages/observability/**"
       - ".github/workflows/ci-core-api.yml"
   pull_request:
     paths:
       - "services/core-api/**"
       - "packages/proto/**"
+      - "packages/observability/**"
       - ".github/workflows/ci-core-api.yml"
 
 jobs:

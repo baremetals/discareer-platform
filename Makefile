@@ -1,6 +1,6 @@
 CLUSTER_NAME := discareer-local
 
-.PHONY: cluster-up gateway-up secrets-up deploy-core deploy-billing status test lint scan cluster-down
+.PHONY: cluster-up gateway-up secrets-up obs-up grafana deploy-core deploy-billing status test lint scan cluster-down
 
 cluster-up:
 	kind create cluster --config local/kind-config.yaml
@@ -23,6 +23,14 @@ secrets-up:
 	kubectl wait --timeout=5m -n external-secrets \
 		deployment/external-secrets --for=condition=Available
 
+obs-up:
+	kubectl apply -f platform/k8s/observability/otel-lgtm.yaml
+	kubectl wait --timeout=5m -n observability deployment/otel-lgtm --for=condition=Available
+
+grafana:
+	@echo "Opening Grafana at http://localhost:3000 (admin / admin)"
+	kubectl port-forward -n observability svc/otel-lgtm 3000:3000
+
 deploy-core:
 	docker build -f services/core-api/Dockerfile -t discareer/core-api:local .
 	kind load docker-image discareer/core-api:local --name $(CLUSTER_NAME)
@@ -43,16 +51,19 @@ status:
 
 test:
 	cd packages/proto && buf lint
+	cd packages/observability && go test -v -race ./...
 	cd services/core-api && go test -v -race ./...
 	cd services/billing-service && go test -v -race ./...
 
 lint:
 	cd packages/proto && buf lint
+	cd packages/observability && go vet ./...
 	cd services/core-api && go vet ./...
 	cd services/billing-service && go vet ./...
 	kubeconform -strict -summary -ignore-missing-schemas \
 		platform/k8s/gateway/ \
-		platform/k8s/security/
+		platform/k8s/security/ \
+		platform/k8s/observability/
 	kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 	kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 

@@ -1,0 +1,30 @@
+name: CI - Observability Package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/observability/**"
+      - ".github/workflows/ci-observability.yml"
+  pull_request:
+    paths:
+      - "packages/observability/**"
+      - ".github/workflows/ci-observability.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: packages/observability/go.mod
+          cache-dependency-path: packages/observability/go.sum
+
+      - name: Format, vet & test with race detector
+        working-directory: packages/observability
+        run: |
+          test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+          go vet ./...
+          go test -v -race ./...
