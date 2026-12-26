@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package discareer.core.v1;
+
+enum SubscriptionStatus {
+  SUBSCRIPTION_STATUS_UNSPECIFIED = 0;
+  SUBSCRIPTION_STATUS_FREE = 1;
+  SUBSCRIPTION_STATUS_TRIAL = 2;
+  SUBSCRIPTION_STATUS_PRO = 3;
+  SUBSCRIPTION_STATUS_CANCELLED = 4;
+  SUBSCRIPTION_STATUS_EXPIRED = 5;
+}
+
+message UserSummary {
+  int64 id = 1;
+  string firebase_id = 2;
+  string email = 3;
+  string first_name = 4;
+  string last_name = 5;
+  string stripe_customer_id = 6;
+  SubscriptionStatus subscription_status = 7;
+}
+
+message GetUserByIdRequest {
+  int64 user_id = 1;
+}
+
+message GetUserByIdResponse {
+  UserSummary user = 1;
+}
+
+message GetUserByFirebaseIdRequest {
+  string firebase_id = 1;
+}
+
+message GetUserByFirebaseIdResponse {
+  UserSummary user = 1;
+}
+
+message GetUserByStripeCustomerIdRequest {
+  string stripe_customer_id = 1;
+}
+
+message GetUserByStripeCustomerIdResponse {
+  UserSummary user = 1;
+}
+
+service UserService {
+  rpc GetUserById(GetUserByIdRequest) returns (GetUserByIdResponse);
+  rpc GetUserByFirebaseId(GetUserByFirebaseIdRequest) returns (GetUserByFirebaseIdResponse);
+  rpc GetUserByStripeCustomerId(GetUserByStripeCustomerIdRequest) returns (GetUserByStripeCustomerIdResponse);
+}

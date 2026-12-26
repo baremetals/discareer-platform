@@ -1,0 +1,15 @@
+FROM golang:alpine AS builder
+ENV GOTOOLCHAIN=auto
+WORKDIR /workspace
+
+COPY packages/proto/gen/go ./packages/proto/gen/go
+COPY services/core-api ./services/core-api
+
+WORKDIR /workspace/services/core-api
+RUN go mod download && CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/core-api ./cmd/server
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=builder /out/core-api /core-api
+USER nonroot:nonroot
+EXPOSE 8000 50051
+ENTRYPOINT ["/core-api"]

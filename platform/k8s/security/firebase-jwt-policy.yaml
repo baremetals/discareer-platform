@@ -1,0 +1,26 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: firebase-jwt-auth
+  namespace: discareer
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: billing-service-route
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: core-api-route
+  jwt:
+    providers:
+      - name: firebase
+        issuer: https://securetoken.google.com/discareer-dev
+        audiences:
+          - discareer-dev
+        remoteJWKS:
+          uri: https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com
+        claimToHeaders:
+          - claim: sub
+            header: X-User-Firebase-UID
+          - claim: email
+            header: X-User-Email
