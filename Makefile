@@ -1,6 +1,6 @@
 CLUSTER_NAME := discareer-local
 
-.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing status test lint scan cluster-down
+.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing deploy-worker status test lint scan cluster-down
 
 cluster-up:
 	kind create cluster --config local/kind-config.yaml
@@ -53,6 +53,13 @@ deploy-billing:
 	kubectl rollout restart deployment/billing-service -n discareer
 	kubectl rollout status deployment/billing-service -n discareer
 
+deploy-worker:
+	docker build -f services/worker-service/Dockerfile -t discareer/worker-service:local .
+	kind load docker-image discareer/worker-service:local --name $(CLUSTER_NAME)
+	kubectl apply -k services/worker-service/deploy/overlays/local
+	kubectl rollout restart deployment/worker-service -n discareer
+	kubectl rollout status deployment/worker-service -n discareer
+
 status:
 	kubectl get nodes -o wide
 	kubectl get pods -A
@@ -63,6 +70,7 @@ test:
 	cd packages/observability && go test -v -race ./...
 	cd services/core-api && go test -v -race ./...
 	cd services/billing-service && go test -v -race ./...
+	cd services/worker-service && go test -v -race ./...
 
 lint:
 	cd packages/proto && buf lint
@@ -70,6 +78,7 @@ lint:
 	cd packages/observability && go vet ./...
 	cd services/core-api && go vet ./...
 	cd services/billing-service && go vet ./...
+	cd services/worker-service && go vet ./...
 	kubeconform -strict -summary -ignore-missing-schemas \
 		platform/k8s/gateway/ \
 		platform/k8s/security/ \
@@ -77,11 +86,13 @@ lint:
 		platform/k8s/messaging/
 	kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 	kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+	kubectl kustomize services/worker-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 
 scan:
 	gitleaks detect --source . --redact --verbose
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed discareer/core-api:local
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed discareer/billing-service:local
+	trivy image --severity CRITICAL,HIGH --ignore-unfixed discareer/worker-service:local
 
 cluster-down:
 	kind delete cluster --name $(CLUSTER_NAME)

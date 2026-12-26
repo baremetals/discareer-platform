@@ -40,6 +40,14 @@ pre-commit:
         go vet ./...
         go test -race ./...
 
+    worker-service-go:
+      glob: "services/worker-service/**/*.go"
+      run: |
+        cd services/worker-service
+        test -z "$(gofmt -l .)" || (echo "Run gofmt -w ." && gofmt -l . && exit 1)
+        go vet ./...
+        go test -race ./...
+
     k8s-validate:
       glob: "{platform/k8s,services/*/deploy}/**/*.yaml"
       exclude: ".*\\.example\\.yaml$"
@@ -51,3 +59,4 @@ pre-commit:
           platform/k8s/messaging/
         kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
         kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+        kubectl kustomize services/worker-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
