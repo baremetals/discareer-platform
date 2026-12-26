@@ -3,10 +3,14 @@ ENV GOTOOLCHAIN=auto
 WORKDIR /workspace
 
 COPY packages/proto/gen/go ./packages/proto/gen/go
-COPY services/billing-service ./services/billing-service
+COPY services/billing-service/go.mod services/billing-service/go.sum ./services/billing-service/
 
 WORKDIR /workspace/services/billing-service
-RUN go mod download && CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/billing-service ./cmd/server
+RUN go mod download
+
+COPY services/billing-service/cmd ./cmd
+COPY services/billing-service/internal ./internal
+RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/billing-service ./cmd/server
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=builder /out/billing-service /billing-service

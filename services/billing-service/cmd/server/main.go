@@ -44,12 +44,15 @@ func main() {
 	billingSvc := application.NewBillingService(subRepo, userClient)
 
 	mux := http.NewServeMux()
-	httpadapter.NewBillingHandler(billingSvc).RegisterRoutes(mux)
+	httpadapter.NewBillingHandler(billingSvc, subRepo.Ping).RegisterRoutes(mux)
 
 	httpServer := &http.Server{
 		Addr:              ":8001",
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	go func() {

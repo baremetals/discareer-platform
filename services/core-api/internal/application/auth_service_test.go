@@ -3,99 +3,120 @@ package application_test
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"discareer.co.uk/core-api/internal/adapters/memory"
 	"discareer.co.uk/core-api/internal/application"
-	"discareer.co.uk/core-api/internal/domain"
 	"discareer.co.uk/core-api/internal/ports"
 )
 
 type fakeOTPStore struct {
-	codes map[string]string
+	mu       sync.Mutex
+	codes    map[string]string
+	attempts map[string]int
 }
 
 func newFakeOTPStore() *fakeOTPStore {
-	return &fakeOTPStore{codes: make(map[string]string)}
+	return &fakeOTPStore{
+		codes:    make(map[string]string),
+		attempts: make(map[string]int),
+	}
 }
 
 func (f *fakeOTPStore) Set(_ context.Context, email, code string, _ time.Duration) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.codes[email] = code
+	delete(f.attempts, email)
 	return nil
 }
 
-func (f *fakeOTPStore) Get(_ context.Context, email string) (string, error) {
-	return f.codes[email], nil
+func (f *fakeOTPStore) VerifyAndConsume(_ context.Context, email, code string, maxAttempts int) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	expected, ok := f.codes[email]
+	if !ok {
+		return false, nil
+	}
+	if expected == code {
+		delete(f.codes, email)
+		delete(f.attempts, email)
+		return true, nil
+	}
+	f.attempts[email]++
+	if f.attempts[email] >= maxAttempts {
+		delete(f.codes, email)
+		delete(f.attempts, email)
+	}
+	return false, nil
 }
 
-func (f *fakeOTPStore) Delete(_ context.Context, email string) error {
-	delete(f.codes, email)
-	return nil
-}
-
-type fakeTokenIssuer struct {
-	lastUID string
-}
+type fakeTokenIssuer struct{}
 
 func (f *fakeTokenIssuer) IssueTokens(_ context.Context, firebaseUID string) (*ports.AuthTokens, error) {
-	f.lastUID = firebaseUID
-	return &ports.AuthTokens{
-		IDToken:      "signed-jwt-for-" + firebaseUID,
-		RefreshToken: "refresh-token",
-		ExpiresIn:    "3600",
-	}, nil
+	return &ports.AuthTokens{IDToken: "jwt-" + firebaseUID, RefreshToken: "ref", ExpiresIn: "3600"}, nil
 }
 
-func TestRequestAndVerifyLoginOTP_SuccessAndSingleUse(t *testing.T) {
+func TestVerifyLoginOTP_ConcurrentReplayOnlySucceedsOnce(t *testing.T) {
 	ctx := context.Background()
-	users := memory.NewUserRepo()
 	otps := newFakeOTPStore()
-	issuer := &fakeTokenIssuer{}
-	svc := application.NewAuthService(users, otps, issuer)
+	svc := application.NewAuthService(memory.NewUserRepo(), otps, &fakeTokenIssuer{}, false)
 
-	// 1. Request OTP for known user
-	if err := svc.RequestLoginOTP(ctx, "Daniel@discareer.co.uk"); err != nil {
-		t.Fatalf("unexpected error requesting OTP: %v", err)
+	if err := svc.RequestLoginOTP(ctx, "daniel@discareer.co.uk"); err != nil {
+		t.Fatalf("request otp: %v", err)
 	}
-
 	code := otps.codes["daniel@discareer.co.uk"]
-	if len(code) != 6 {
-		t.Fatalf("expected 6-digit OTP, got %q", code)
-	}
 
-	// 2. Verify OTP succeeds and issues tokens for the right Firebase UID
-	tokens, err := svc.VerifyLoginOTP(ctx, "daniel@discareer.co.uk", code)
-	if err != nil {
-		t.Fatalf("unexpected error verifying OTP: %v", err)
+	const workers = 10
+	var successes atomic.Int32
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			if _, err := svc.VerifyLoginOTP(ctx, "daniel@discareer.co.uk", code); err == nil {
+				successes.Add(1)
+			}
+		}()
 	}
-	if issuer.lastUID != "fb_uid_1" || tokens.IDToken != "signed-jwt-for-fb_uid_1" {
-		t.Fatalf("unexpected token result: uid=%s token=%+v", issuer.lastUID, tokens)
-	}
+	wg.Wait()
 
-	// 3. Replaying the same OTP must fail (single-use)
-	if _, err := svc.VerifyLoginOTP(ctx, "daniel@discareer.co.uk", code); !errors.Is(err, application.ErrInvalidOTP) {
-		t.Fatalf("expected ErrInvalidOTP on replay, got %v", err)
-	}
-}
-
-func TestRequestLoginOTP_UnknownEmail(t *testing.T) {
-	svc := application.NewAuthService(memory.NewUserRepo(), newFakeOTPStore(), &fakeTokenIssuer{})
-
-	err := svc.RequestLoginOTP(context.Background(), "nobody@example.com")
-	if !errors.Is(err, domain.ErrUserNotFound) {
-		t.Fatalf("expected ErrUserNotFound, got %v", err)
+	if successes.Load() != 1 {
+		t.Fatalf("expected exactly 1 concurrent redemption to succeed, got %d", successes.Load())
 	}
 }
 
-func TestVerifyLoginOTP_WrongCode(t *testing.T) {
+func TestVerifyLoginOTP_LockoutAfterMaxAttempts(t *testing.T) {
 	ctx := context.Background()
 	otps := newFakeOTPStore()
-	otps.codes["daniel@discareer.co.uk"] = "123456"
-	svc := application.NewAuthService(memory.NewUserRepo(), otps, &fakeTokenIssuer{})
+	svc := application.NewAuthService(memory.NewUserRepo(), otps, &fakeTokenIssuer{}, false)
 
-	_, err := svc.VerifyLoginOTP(ctx, "daniel@discareer.co.uk", "999999")
-	if !errors.Is(err, application.ErrInvalidOTP) {
-		t.Fatalf("expected ErrInvalidOTP, got %v", err)
+	_ = svc.RequestLoginOTP(ctx, "daniel@discareer.co.uk")
+	realCode := otps.codes["daniel@discareer.co.uk"]
+
+	for range application.MaxOTPAttempts {
+		if _, err := svc.VerifyLoginOTP(ctx, "daniel@discareer.co.uk", "000000"); !errors.Is(err, application.ErrInvalidOTP) {
+			t.Fatalf("expected ErrInvalidOTP on wrong attempt")
+		}
+	}
+
+	// Even the real code must now fail because OTP was invalidated at max attempts.
+	if _, err := svc.VerifyLoginOTP(ctx, "daniel@discareer.co.uk", realCode); !errors.Is(err, application.ErrInvalidOTP) {
+		t.Fatalf("expected OTP to be invalidated after lockout, got %v", err)
+	}
+}
+
+func TestRequestLoginOTP_UnknownEmailDoesNotEnumerate(t *testing.T) {
+	otps := newFakeOTPStore()
+	svc := application.NewAuthService(memory.NewUserRepo(), otps, &fakeTokenIssuer{}, false)
+
+	if err := svc.RequestLoginOTP(context.Background(), "nobody@example.com"); err != nil {
+		t.Fatalf("expected nil to avoid email enumeration, got %v", err)
+	}
+	if len(otps.codes) != 0 {
+		t.Fatalf("expected no OTP stored for unknown email")
 	}
 }

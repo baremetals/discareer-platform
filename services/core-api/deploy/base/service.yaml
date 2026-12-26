@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-api
+  namespace: discareer
+spec:
+  selector:
+    app: core-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-api-grpc
+  namespace: discareer
+spec:
+  clusterIP: None
+  selector:
+    app: core-api
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: 50051

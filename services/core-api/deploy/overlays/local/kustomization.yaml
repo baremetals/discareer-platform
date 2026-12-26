@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: discareer/core-api
+    newTag: local
+patches:
+  - target:
+      kind: Deployment
+      name: core-api
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: LOG_DEV_OTP
+            value: "true"
+          - name: ENABLE_GRPC_REFLECTION
+            value: "true"

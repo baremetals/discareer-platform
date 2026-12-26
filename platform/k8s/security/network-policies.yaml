@@ -1,0 +1,52 @@
+# 1. Default deny all inbound traffic to pods in the discareer namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: discareer
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+# 2. Allow ONLY Envoy Gateway pods to reach HTTP ports (8000, 8001)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-envoy-to-http
+  namespace: discareer
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 8001
+---
+# 3. Allow ONLY billing-service pods to reach core-api gRPC (50051)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-billing-to-core-grpc
+  namespace: discareer
+spec:
+  podSelector:
+    matchLabels:
+      app: core-api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: billing-service
+      ports:
+        - protocol: TCP
+          port: 50051

@@ -1,0 +1,9 @@
+title = "discareer-platform gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Allow kubectl wait condition flag next to external-secrets deployment name"
+paths = ['''^Makefile$''']
+regexes = ['''--for=condition=Available''']

@@ -53,7 +53,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	authSvc := application.NewAuthService(repo, otpStore, tokenIssuer)
+	logDevOTP := os.Getenv("LOG_DEV_OTP") == "true"
+	authSvc := application.NewAuthService(repo, otpStore, tokenIssuer, logDevOTP)
 
 	grpcLis, err := net.Listen("tcp", ":50051")
 	if err != nil {
@@ -62,7 +63,10 @@ func main() {
 	}
 	grpcServer := grpc.NewServer()
 	corev1.RegisterUserServiceServer(grpcServer, grpcadapter.NewUserServer(repo))
-	reflection.Register(grpcServer)
+
+	if os.Getenv("ENABLE_GRPC_REFLECTION") == "true" {
+		reflection.Register(grpcServer)
+	}
 
 	go func() {
 		logger.Info("core-api gRPC listening", "addr", ":50051")
@@ -72,12 +76,21 @@ func main() {
 	}()
 
 	mux := http.NewServeMux()
+	httpadapter.NewHealthHandler(
+		"core-api",
+		httpadapter.DependencyCheck{Name: "postgres", Ping: repo.Ping},
+		httpadapter.DependencyCheck{Name: "redis", Ping: otpStore.Ping},
+	).RegisterRoutes(mux)
 	httpadapter.NewUserHandler(repo).RegisterRoutes(mux)
 	httpadapter.NewAuthHandler(authSvc).RegisterRoutes(mux)
+
 	httpServer := &http.Server{
 		Addr:              ":8000",
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	go func() {
@@ -95,5 +108,16 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(ctx)
-	grpcServer.GracefulStop()
+
+	stopped := make(chan struct{})
+	go func() {
+		grpcServer.GracefulStop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		logger.Warn("forcing gRPC stop after timeout")
+		grpcServer.Stop()
+	}
 }

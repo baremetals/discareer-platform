@@ -66,7 +66,7 @@ func (c *UserClient) GetUserByFirebaseID(ctx context.Context, firebaseID string)
 		if status.Code(err) == codes.NotFound {
 			return nil, domain.ErrUserNotFound
 		}
-		return nil, fmt.Errorf("core-api GetUserByFirebaseId: %w", err)
+		return nil, fmt.Errorf("%w: %v", domain.ErrUpstreamUnavailable, err)
 	}
 
 	u := resp.GetUser()

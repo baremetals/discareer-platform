@@ -3,8 +3,6 @@ package application
 import (
 	"context"
 	"errors"
-	"os"
-	"time"
 
 	"discareer.co.uk/billing-service/internal/domain"
 	"discareer.co.uk/billing-service/internal/ports"
@@ -22,10 +20,8 @@ func NewBillingService(subRepo ports.SubscriptionRepository, userClient ports.Us
 	}
 }
 
-func (s *BillingService) GetSubscriptionStatus(ctx context.Context, firebaseID string) (*domain.SubscriptionStatusView, error) {
-	start := time.Now()
+func (s *BillingService) GetSubscriptionStatus(ctx context.Context, firebaseID string) (*domain.SubscriptionStatus, error) {
 	user, err := s.userClient.GetUserByFirebaseID(ctx, firebaseID)
-	grpcMs := float64(time.Since(start).Microseconds()) / 1000.0
 	if err != nil {
 		return nil, err
 	}
@@ -35,24 +31,19 @@ func (s *BillingService) GetSubscriptionStatus(ctx context.Context, firebaseID s
 		return nil, err
 	}
 
-	host, _ := os.Hostname()
-	isPro := user.SubscriptionStatus == "PRO" || user.SubscriptionStatus == "TRIAL"
-
 	if sub != nil {
-		return &domain.SubscriptionStatusView{
-			UserID:        user.ID,
-			Email:         user.Email,
-			IsPro:         true,
-			Plan:          sub.Plan,
-			Provider:      sub.Provider,
-			Status:        sub.Status,
-			ExpiresAt:     sub.ExpiresAt,
-			ServedByPod:   host,
-			GrpcLatencyMs: grpcMs,
+		return &domain.SubscriptionStatus{
+			UserID:    user.ID,
+			Email:     user.Email,
+			IsPro:     true,
+			Plan:      sub.Plan,
+			Provider:  sub.Provider,
+			Status:    sub.Status,
+			ExpiresAt: sub.ExpiresAt,
 		}, nil
 	}
 
-	// Cross-platform Pro fallback (when Pro was granted via web/Stripe or local issuance)
+	isPro := user.SubscriptionStatus == "PRO" || user.SubscriptionStatus == "TRIAL"
 	provider := "NONE"
 	plan := "FREE"
 	if isPro {
@@ -64,14 +55,12 @@ func (s *BillingService) GetSubscriptionStatus(ctx context.Context, firebaseID s
 		}
 	}
 
-	return &domain.SubscriptionStatusView{
-		UserID:        user.ID,
-		Email:         user.Email,
-		IsPro:         isPro,
-		Plan:          plan,
-		Provider:      provider,
-		Status:        user.SubscriptionStatus,
-		ServedByPod:   host,
-		GrpcLatencyMs: grpcMs,
+	return &domain.SubscriptionStatus{
+		UserID:   user.ID,
+		Email:    user.Email,
+		IsPro:    isPro,
+		Plan:     plan,
+		Provider: provider,
+		Status:   user.SubscriptionStatus,
 	}, nil
 }

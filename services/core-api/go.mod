@@ -9,7 +9,7 @@ require (
 	firebase.google.com/go/v4 v4.23.0
 	github.com/jackc/pgx/v5 v5.14.0
 	github.com/redis/go-redis/v9 v9.24.1
-	google.golang.org/api v0.319.0
+	google.golang.org/api v0.318.0
 	google.golang.org/grpc v1.86.0
 )
 
@@ -58,7 +58,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
-	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect

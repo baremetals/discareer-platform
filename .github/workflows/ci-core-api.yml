@@ -1,0 +1,47 @@
+name: CI - core-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/core-api/**"
+      - "packages/proto/**"
+      - ".github/workflows/ci-core-api.yml"
+  pull_request:
+    paths:
+      - "services/core-api/**"
+      - "packages/proto/**"
+      - ".github/workflows/ci-core-api.yml"
+
+jobs:
+  build-test-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/core-api/go.mod
+          cache-dependency-path: services/core-api/go.sum
+
+      - name: Format & vet
+        working-directory: services/core-api
+        run: |
+          test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+          go vet ./...
+
+      - name: Run unit tests with race detector
+        working-directory: services/core-api
+        run: go test -v -race ./...
+
+      - name: Build distroless container image
+        run: docker build -f services/core-api/Dockerfile -t discareer/core-api:ci .
+
+      - name: Trivy vulnerability scan (CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: discareer/core-api:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH

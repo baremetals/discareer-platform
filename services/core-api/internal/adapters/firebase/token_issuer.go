@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -44,15 +45,18 @@ func (t *TokenIssuer) IssueTokens(ctx context.Context, firebaseUID string) (*por
 		return nil, fmt.Errorf("create firebase custom token: %w", err)
 	}
 
-	payload, _ := json.Marshal(map[string]any{
+	payload, err := json.Marshal(map[string]any{
 		"token":             customToken,
 		"returnSecureToken": true,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal token exchange payload: %w", err)
+	}
 
 	url := "https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=" + t.webAPIKey
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("build token exchange request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
@@ -62,9 +66,13 @@ func (t *TokenIssuer) IssueTokens(ctx context.Context, firebaseUID string) (*por
 	}
 	defer resp.Body.Close()
 
-	body, _ := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("read token exchange response: %w", err)
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("firebase token exchange failed (%d): %s", resp.StatusCode, string(body))
+		slog.Error("firebase token exchange rejected", "status_code", resp.StatusCode)
+		return nil, fmt.Errorf("firebase token exchange failed with status %d", resp.StatusCode)
 	}
 
 	var tokens ports.AuthTokens

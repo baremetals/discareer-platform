@@ -1,0 +1,47 @@
+name: CI - billing-service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/billing-service/**"
+      - "packages/proto/**"
+      - ".github/workflows/ci-billing-service.yml"
+  pull_request:
+    paths:
+      - "services/billing-service/**"
+      - "packages/proto/**"
+      - ".github/workflows/ci-billing-service.yml"
+
+jobs:
+  build-test-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/billing-service/go.mod
+          cache-dependency-path: services/billing-service/go.sum
+
+      - name: Format & vet
+        working-directory: services/billing-service
+        run: |
+          test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+          go vet ./...
+
+      - name: Run unit tests with race detector
+        working-directory: services/billing-service
+        run: go test -v -race ./...
+
+      - name: Build distroless container image
+        run: docker build -f services/billing-service/Dockerfile -t discareer/billing-service:ci .
+
+      - name: Trivy vulnerability scan (CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: discareer/billing-service:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH

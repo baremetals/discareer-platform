@@ -1,0 +1,33 @@
+pre-commit:
+  parallel: true
+  commands:
+    gitleaks:
+      run: gitleaks protect --staged --redact --verbose
+
+    buf-lint:
+      glob: "packages/proto/**/*.proto"
+      run: cd packages/proto && buf lint
+
+    core-api-go:
+      glob: "services/core-api/**/*.go"
+      run: |
+        cd services/core-api
+        test -z "$(gofmt -l .)" || (echo "Run gofmt -w ." && gofmt -l . && exit 1)
+        go vet ./...
+        go test -race ./...
+
+    billing-service-go:
+      glob: "services/billing-service/**/*.go"
+      run: |
+        cd services/billing-service
+        test -z "$(gofmt -l .)" || (echo "Run gofmt -w ." && gofmt -l . && exit 1)
+        go vet ./...
+        go test -race ./...
+
+    k8s-validate:
+      glob: "{platform/k8s,services/*/deploy}/**/*.yaml"
+      exclude: ".*\\.example\\.yaml$"
+      run: |
+        kubeconform -strict -summary -ignore-missing-schemas platform/k8s/gateway/ platform/k8s/security/
+        kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+        kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas

@@ -1,6 +1,6 @@
 CLUSTER_NAME := discareer-local
 
-.PHONY: cluster-up gateway-up cluster-down status
+.PHONY: cluster-up gateway-up secrets-up deploy-core deploy-billing status test lint scan cluster-down
 
 cluster-up:
 	kind create cluster --config local/kind-config.yaml
@@ -14,27 +14,6 @@ gateway-up:
 	kubectl apply -f platform/k8s/gateway/local-gateway.yaml
 	kubectl get gateway -n envoy-gateway-system
 
-status:
-	kubectl get nodes -o wide
-	kubectl get pods -A
-
-cluster-down:
-	kind delete cluster --name $(CLUSTER_NAME)
-
-deploy-core:
-	docker build -f services/core-api/Dockerfile -t discareer/core-api:local .
-	kind load docker-image discareer/core-api:local --name $(CLUSTER_NAME)
-	kubectl apply -f services/core-api/deploy/k8s.yaml
-	kubectl rollout restart deployment/core-api -n discareer
-	kubectl rollout status deployment/core-api -n discareer
-
-deploy-billing:
-	docker build -f services/billing-service/Dockerfile -t discareer/billing-service:local .
-	kind load docker-image discareer/billing-service:local --name $(CLUSTER_NAME)
-	kubectl apply -f services/billing-service/deploy/k8s.yaml
-	kubectl rollout restart deployment/billing-service -n discareer
-	kubectl rollout status deployment/billing-service -n discareer
-
 secrets-up:
 	helm repo add external-secrets https://charts.external-secrets.io
 	helm repo update
@@ -44,7 +23,43 @@ secrets-up:
 	kubectl wait --timeout=5m -n external-secrets \
 		deployment/external-secrets --for=condition=Available
 
+deploy-core:
+	docker build -f services/core-api/Dockerfile -t discareer/core-api:local .
+	kind load docker-image discareer/core-api:local --name $(CLUSTER_NAME)
+	kubectl apply -k services/core-api/deploy/overlays/local
+	kubectl rollout restart deployment/core-api -n discareer
+	kubectl rollout status deployment/core-api -n discareer
+
+deploy-billing:
+	docker build -f services/billing-service/Dockerfile -t discareer/billing-service:local .
+	kind load docker-image discareer/billing-service:local --name $(CLUSTER_NAME)
+	kubectl apply -k services/billing-service/deploy/overlays/local
+	kubectl rollout restart deployment/billing-service -n discareer
+	kubectl rollout status deployment/billing-service -n discareer
+
+status:
+	kubectl get nodes -o wide
+	kubectl get pods -A
+
 test:
 	cd packages/proto && buf lint
 	cd services/core-api && go test -v -race ./...
 	cd services/billing-service && go test -v -race ./...
+
+lint:
+	cd packages/proto && buf lint
+	cd services/core-api && go vet ./...
+	cd services/billing-service && go vet ./...
+	kubeconform -strict -summary -ignore-missing-schemas \
+		platform/k8s/gateway/ \
+		platform/k8s/security/
+	kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+	kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+
+scan:
+	gitleaks detect --source . --redact --verbose
+	trivy image --severity CRITICAL,HIGH --ignore-unfixed discareer/core-api:local
+	trivy image --severity CRITICAL,HIGH --ignore-unfixed discareer/billing-service:local
+
+cluster-down:
+	kind delete cluster --name $(CLUSTER_NAME)

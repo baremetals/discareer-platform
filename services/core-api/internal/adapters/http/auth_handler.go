@@ -10,6 +10,8 @@ import (
 	"discareer.co.uk/core-api/internal/domain"
 )
 
+const maxJSONBodyBytes = 1 << 20 // 1 MiB
+
 type AuthHandler struct {
 	authSvc *application.AuthService
 }
@@ -24,6 +26,8 @@ func (h *AuthHandler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *AuthHandler) login(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+
 	var body struct {
 		Email string `json:"email"`
 	}
@@ -32,12 +36,7 @@ func (h *AuthHandler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := h.authSvc.RequestLoginOTP(r.Context(), body.Email)
-	if errors.Is(err, domain.ErrUserNotFound) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
-		return
-	}
-	if err != nil {
+	if err := h.authSvc.RequestLoginOTP(r.Context(), body.Email); err != nil {
 		slog.Error("login otp failed", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to issue otp"})
 		return
@@ -47,6 +46,8 @@ func (h *AuthHandler) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) verifyLoginOTP(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+
 	var body struct {
 		Email            string `json:"email"`
 		VerificationCode string `json:"verification_code"`
@@ -62,7 +63,7 @@ func (h *AuthHandler) verifyLoginOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, domain.ErrUserNotFound) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired otp"})
 		return
 	}
 	if err != nil {

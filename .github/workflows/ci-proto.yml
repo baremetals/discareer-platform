@@ -1,0 +1,27 @@
+name: CI - Proto Contracts
+
+on:
+  push:
+    branches: [main]
+    paths: ["packages/proto/**"]
+  pull_request:
+    paths: ["packages/proto/**"]
+
+jobs:
+  proto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: bufbuild/buf-setup-action@v1
+
+      - name: Lint proto contracts
+        working-directory: packages/proto
+        run: buf lint
+
+      - name: Check breaking changes against main
+        if: github.event_name == 'pull_request'
+        working-directory: packages/proto
+        run: buf breaking --against '../../.git#branch=main,subdir=packages/proto'

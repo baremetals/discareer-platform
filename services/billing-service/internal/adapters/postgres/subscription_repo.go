@@ -35,6 +35,10 @@ func (r *SubscriptionRepo) Close() {
 	r.pool.Close()
 }
 
+func (r *SubscriptionRepo) Ping(ctx context.Context) error {
+	return r.pool.Ping(ctx)
+}
+
 func normalizePostgresURL(raw string) string {
 	s := strings.TrimSpace(raw)
 	for _, driver := range []string{"+asyncpg", "+psycopg2", "+psycopg"} {

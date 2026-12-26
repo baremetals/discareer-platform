@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,8 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"discareer.co.uk/core-api/internal/domain"
 	"discareer.co.uk/core-api/internal/ports"
 )
+
+const MaxOTPAttempts = 5
 
 var ErrInvalidOTP = errors.New("invalid or expired otp")
 
@@ -20,19 +22,30 @@ type AuthService struct {
 	users       ports.UserRepository
 	otpStore    ports.OTPStore
 	tokenIssuer ports.TokenIssuer
+	logDevOTP   bool
 }
 
-func NewAuthService(users ports.UserRepository, otpStore ports.OTPStore, tokenIssuer ports.TokenIssuer) *AuthService {
+func NewAuthService(
+	users ports.UserRepository,
+	otpStore ports.OTPStore,
+	tokenIssuer ports.TokenIssuer,
+	logDevOTP bool,
+) *AuthService {
 	return &AuthService{
 		users:       users,
 		otpStore:    otpStore,
 		tokenIssuer: tokenIssuer,
+		logDevOTP:   logDevOTP,
 	}
 }
 
 func (s *AuthService) RequestLoginOTP(ctx context.Context, email string) error {
 	norm := strings.ToLower(strings.TrimSpace(email))
 	if _, err := s.users.GetByEmail(ctx, norm); err != nil {
+		if errors.Is(err, domain.ErrUserNotFound) {
+			// Prevent account enumeration: silently succeed for unknown emails.
+			return nil
+		}
 		return err
 	}
 
@@ -46,18 +59,19 @@ func (s *AuthService) RequestLoginOTP(ctx context.Context, email string) error {
 		return fmt.Errorf("store otp: %w", err)
 	}
 
-	// Local dev delivery (Phase 2 worker-service will send the real email via async queue)
-	slog.Info("login OTP generated", "email", norm, "otp_code", code)
+	if s.logDevOTP {
+		slog.Info("login OTP generated (dev only)", "email", norm, "otp_code", code)
+	}
 	return nil
 }
 
 func (s *AuthService) VerifyLoginOTP(ctx context.Context, email, code string) (*ports.AuthTokens, error) {
 	norm := strings.ToLower(strings.TrimSpace(email))
-	expected, err := s.otpStore.Get(ctx, norm)
+	ok, err := s.otpStore.VerifyAndConsume(ctx, norm, strings.TrimSpace(code), MaxOTPAttempts)
 	if err != nil {
-		return nil, fmt.Errorf("load otp: %w", err)
+		return nil, fmt.Errorf("verify otp: %w", err)
 	}
-	if expected == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(strings.TrimSpace(code))) != 1 {
+	if !ok {
 		return nil, ErrInvalidOTP
 	}
 
@@ -66,6 +80,5 @@ func (s *AuthService) VerifyLoginOTP(ctx context.Context, email, code string) (*
 		return nil, err
 	}
 
-	_ = s.otpStore.Delete(ctx, norm) // Single-use OTP
 	return s.tokenIssuer.IssueTokens(ctx, user.FirebaseID)
 }
