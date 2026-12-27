@@ -49,8 +49,8 @@ module "k3s_node" {
   ssh_public_key            = var.k3s_ssh_public_key
   admin_cidr                = var.k3s_admin_cidr
   availability_domain_index = var.k3s_ad_index
-  ocpus                     = 2
-  memory_in_gbs             = 12
+  ocpus                     = 1
+  memory_in_gbs             = 6
   boot_volume_size_in_gbs   = 50
   tags                      = local.common_tags
 }
