@@ -57,9 +57,13 @@ jobs:
       TF_VAR_region: ${{ vars.OCI_REGION }}
       TF_VAR_environment: ${{ vars.TF_ENV }}
       TF_VAR_existing_vault_id: ${{ secrets.OCI_EXISTING_VAULT_ID }}
+      TF_VAR_enable_k3s_node: ${{ vars.ENABLE_K3S_NODE || 'false' }}
+      TF_VAR_k3s_ssh_public_key: ${{ vars.K3S_SSH_PUBLIC_KEY || '' }}
+      TF_VAR_k3s_admin_cidr: ${{ vars.K3S_ADMIN_CIDR || '' }}
+      TF_VAR_k3s_ad_index: ${{ vars.K3S_AD_INDEX || '0' }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: hashicorp/setup-terraform@v3
         with:
@@ -161,6 +165,15 @@ jobs:
 
           COMPARTMENT_ID=$(terraform output -raw compartment_id)
           VCN_ID=$(terraform output -raw vcn_id)
+          K3S_IP=$(terraform output -raw k3s_public_ip 2>/dev/null || true)
+          K3S_AD=$(terraform output -raw k3s_availability_domain 2>/dev/null || true)
+
+          if [ -n "$K3S_IP" ]; then
+            echo "### Cloud Dev k3s Node" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Public IP:** \`${K3S_IP}\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Availability Domain:** \`${K3S_AD}\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
           echo "::add-mask::${COMPARTMENT_ID}"
           echo "::add-mask::${VCN_ID}"
           echo "compartment_id=${COMPARTMENT_ID}" >> "$GITHUB_OUTPUT"
