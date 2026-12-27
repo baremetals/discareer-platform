@@ -1,0 +1,85 @@
+name: "OCI OIDC Auth (UPST)"
+description: "Exchanges a GitHub Actions OIDC JWT for a short-lived OCI User Principal Session Token (UPST) and configures ~/.oci/config"
+
+inputs:
+  tenancy-ocid:
+    description: "OCI Tenancy OCID"
+    required: true
+  idcs-domain-url:
+    description: "OCI Identity Domain URL (https://idcs-xxxx.identity.oraclecloud.com)"
+    required: true
+  client-id:
+    description: "OCI Confidential Application Client ID"
+    required: true
+  client-secret:
+    description: "OCI Confidential Application Client Secret"
+    required: true
+  region:
+    description: "OCI Region identifier (e.g. uk-london-1)"
+    required: true
+  profile-name:
+    description: "Profile name written to ~/.oci/config"
+    required: false
+    default: "GITHUB_OIDC"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Exchange GitHub OIDC JWT for OCI UPST SecurityToken
+      shell: bash
+      env:
+        OCI_TENANCY_OCID: ${{ inputs.tenancy-ocid }}
+        OCI_IDCS_DOMAIN_URL: ${{ inputs.idcs-domain-url }}
+        OCI_OIDC_CLIENT_ID: ${{ inputs.client-id }}
+        OCI_OIDC_CLIENT_SECRET: ${{ inputs.client-secret }}
+        OCI_REGION: ${{ inputs.region }}
+        OCI_PROFILE: ${{ inputs.profile-name }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/.oci"
+        chmod 700 "$HOME/.oci"
+
+        # 1. Generate ephemeral per-run RSA keypair + MD5 fingerprint (never stored)
+        openssl genrsa -out "$HOME/.oci/ephemeral.pem" 2048 2>/dev/null
+        chmod 600 "$HOME/.oci/ephemeral.pem"
+        PUBLIC_KEY=$(openssl rsa -in "$HOME/.oci/ephemeral.pem" -pubout 2>/dev/null | sed '1d;$d' | tr -d '\n')
+        FINGERPRINT=$(openssl rsa -pubout -outform DER -in "$HOME/.oci/ephemeral.pem" 2>/dev/null | openssl md5 -c | awk '{print $NF}')
+
+        # 2. Fetch short-lived GitHub OIDC JWT
+        GITHUB_JWT=$(curl -fsSL \
+          -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}" | jq -r '.value')
+
+        # 3. Exchange GitHub JWT for a short-lived OCI User Principal Session Token (UPST)
+        DOMAIN_URL="${OCI_IDCS_DOMAIN_URL%/}"
+        TOKEN_RESPONSE=$(curl -sS -X POST "${DOMAIN_URL}/oauth2/v1/token" \
+          -H "Content-Type: application/x-www-form-urlencoded" \
+          -u "${OCI_OIDC_CLIENT_ID}:${OCI_OIDC_CLIENT_SECRET}" \
+          --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
+          --data-urlencode "requested_token_type=urn:oci:token-type:oci-upst" \
+          --data-urlencode "subject_token_type=jwt" \
+          --data-urlencode "subject_token=${GITHUB_JWT}" \
+          --data-urlencode "public_key=${PUBLIC_KEY}")
+
+        UPST_TOKEN=$(echo "$TOKEN_RESPONSE" | jq -r '.token // .access_token // empty')
+        if [ -z "$UPST_TOKEN" ]; then
+          echo "::error::OCI OIDC token exchange failed"
+          echo "$TOKEN_RESPONSE" | jq 'del(.token, .access_token)' || true
+          echo "$GITHUB_JWT" | cut -d'.' -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq '{iss, sub, aud}' || true
+          exit 1
+        fi
+
+        printf '%s' "$UPST_TOKEN" > "$HOME/.oci/upst_token"
+        chmod 600 "$HOME/.oci/upst_token"
+
+        # 4. Write ephemeral ~/.oci/config used by both native backend "oci" and oracle/oci provider
+        cat > "$HOME/.oci/config" <<EOF
+        [${OCI_PROFILE}]
+        tenancy=${OCI_TENANCY_OCID}
+        region=${OCI_REGION}
+        fingerprint=${FINGERPRINT}
+        key_file=${HOME}/.oci/ephemeral.pem
+        security_token_file=${HOME}/.oci/upst_token
+        EOF
+        chmod 600 "$HOME/.oci/config"
+        echo "Authenticated to OCI via short-lived OIDC UPST SecurityToken (${OCI_PROFILE})."

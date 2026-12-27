@@ -1,4 +1,4 @@
-name: CD - Build & Publish ARM64 Images (GHCR Dev)
+name: CD - Publish ARM64 Images (GHCR Dev)
 
 on:
   push:
@@ -14,19 +14,69 @@ permissions:
   packages: write
 
 jobs:
-  build-scan-push:
-    name: Build & Push ${{ matrix.service }} (linux/arm64)
+  changes:
+    name: Detect changed services to publish
+    runs-on: ubuntu-latest
+    outputs:
+      has_services: ${{ steps.matrix.outputs.has_services }}
+      services: ${{ steps.matrix.outputs.services }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            workflow:
+              - '.github/workflows/cd-images.yml'
+            core_api:
+              - 'services/core-api/**'
+              - 'packages/proto/**'
+              - 'packages/events/**'
+              - 'packages/observability/**'
+            billing_service:
+              - 'services/billing-service/**'
+              - 'packages/proto/**'
+              - 'packages/observability/**'
+            worker_service:
+              - 'services/worker-service/**'
+              - 'packages/events/**'
+              - 'packages/observability/**'
+
+      - name: Build publish matrix
+        id: matrix
+        run: |
+          RUN_ALL="false"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ steps.filter.outputs.workflow }}" = "true" ]; then
+            RUN_ALL="true"
+          fi
+
+          SVCS="[]"
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.core_api }}" = "true" ]; then
+            SVCS=$(echo "$SVCS" | jq '. + ["core-api"]')
+          fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.billing_service }}" = "true" ]; then
+            SVCS=$(echo "$SVCS" | jq '. + ["billing-service"]')
+          fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.worker_service }}" = "true" ]; then
+            SVCS=$(echo "$SVCS" | jq '. + ["worker-service"]')
+          fi
+          echo "services=${SVCS}" >> "$GITHUB_OUTPUT"
+          echo "has_services=$(echo "$SVCS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish ${{ matrix.service }} (linux/arm64)
+    needs: changes
+    if: needs.changes.outputs.has_services == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        service:
-          - core-api
-          - billing-service
-          - worker-service
-
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set lowercase image metadata
         id: meta
