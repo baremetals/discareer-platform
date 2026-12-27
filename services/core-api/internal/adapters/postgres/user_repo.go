@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"discareer.co.uk/core-api/internal/domain"
@@ -51,22 +53,37 @@ const selectUserCols = `
 	       email,
 	       COALESCE(first_name, ''),
 	       COALESCE(last_name, ''),
+	       COALESCE(status, 'active'),
+	       COALESCE(role, 'user'),
+	       COALESCE(provider, 'system_email_firebase'),
+	       COALESCE(provider_id, ''),
+	       COALESCE(accepted_terms, false),
 	       COALESCE(stripe_customer_id, ''),
-	       COALESCE(subscription_status, 'free')
+	       COALESCE(subscription_status, 'free'),
+	       deleted_at,
+	       COALESCE(deleted_by, '')
 	FROM users
 `
 
 func scanUser(row pgx.Row) (*domain.User, error) {
 	var u domain.User
-	var rawStatus string
+	var rawSubStatus string
+	var deletedAt *time.Time
 	err := row.Scan(
 		&u.ID,
 		&u.FirebaseID,
 		&u.Email,
 		&u.FirstName,
 		&u.LastName,
+		&u.Status,
+		&u.Role,
+		&u.Provider,
+		&u.ProviderID,
+		&u.AcceptedTerms,
 		&u.StripeCustomerID,
-		&rawStatus,
+		&rawSubStatus,
+		&deletedAt,
+		&u.DeletedBy,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrUserNotFound
@@ -74,7 +91,8 @@ func scanUser(row pgx.Row) (*domain.User, error) {
 	if err != nil {
 		return nil, err
 	}
-	u.SubscriptionStatus = strings.ToUpper(strings.TrimSpace(rawStatus))
+	u.SubscriptionStatus = strings.ToUpper(strings.TrimSpace(rawSubStatus))
+	u.DeletedAt = deletedAt
 	return &u, nil
 }
 
@@ -89,6 +107,12 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*domain.User, 
 	return scanUser(row)
 }
 
+func (r *UserRepo) GetByEmailIncludingDeleted(ctx context.Context, email string) (*domain.User, error) {
+	norm := strings.ToLower(strings.TrimSpace(email))
+	row := r.pool.QueryRow(ctx, selectUserCols+`WHERE LOWER(email) = $1 LIMIT 1`, norm)
+	return scanUser(row)
+}
+
 func (r *UserRepo) GetByFirebaseID(ctx context.Context, firebaseID string) (*domain.User, error) {
 	row := r.pool.QueryRow(ctx, selectUserCols+`WHERE firebase_id = $1 AND deleted_at IS NULL LIMIT 1`, firebaseID)
 	return scanUser(row)
@@ -97,4 +121,96 @@ func (r *UserRepo) GetByFirebaseID(ctx context.Context, firebaseID string) (*dom
 func (r *UserRepo) GetByStripeCustomerID(ctx context.Context, stripeID string) (*domain.User, error) {
 	row := r.pool.QueryRow(ctx, selectUserCols+`WHERE stripe_customer_id = $1 AND deleted_at IS NULL LIMIT 1`, stripeID)
 	return scanUser(row)
+}
+
+func (r *UserRepo) Create(ctx context.Context, user *domain.User) (*domain.User, error) {
+	const query = `
+		INSERT INTO users (
+			email, first_name, last_name, firebase_id, status, role,
+			provider, provider_id, accepted_terms, has_taken_questionnaire,
+			has_user_onboarded, verified_at, subscription_status, created_at, updated_at
+		) VALUES (
+			$1, $2, $3, $4, $5, $6,
+			$7, NULLIF($8, ''), $9, false,
+			false, NOW() AT TIME ZONE 'UTC', 'free',
+			NOW() AT TIME ZONE 'UTC', NOW() AT TIME ZONE 'UTC'
+		)
+		RETURNING id
+	`
+	status := user.Status
+	if status == "" {
+		status = domain.UserStatusActive
+	}
+	role := user.Role
+	if role == "" {
+		role = "user"
+	}
+	provider := user.Provider
+	if provider == "" {
+		provider = domain.ProviderEmail
+	}
+
+	var id int64
+	err := r.pool.QueryRow(ctx, query,
+		strings.ToLower(strings.TrimSpace(user.Email)),
+		user.FirstName,
+		user.LastName,
+		user.FirebaseID,
+		status,
+		role,
+		provider,
+		user.ProviderID,
+		user.AcceptedTerms,
+	).Scan(&id)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, domain.ErrUserAlreadyExists
+		}
+		return nil, err
+	}
+
+	created := *user
+	created.ID = id
+	created.Status = status
+	created.Role = role
+	created.Provider = provider
+	created.SubscriptionStatus = "FREE"
+	return &created, nil
+}
+
+func (r *UserRepo) UpdateFirebaseID(ctx context.Context, userID int64, firebaseID string) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE users SET firebase_id = $1, updated_at = NOW() AT TIME ZONE 'UTC' WHERE id = $2`,
+		firebaseID, userID,
+	)
+	return err
+}
+
+func (r *UserRepo) RestoreActive(ctx context.Context, userID int64) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE users
+		SET status = 'active',
+		    deleted_at = NULL,
+		    deleted_by = NULL,
+		    updated_at = NOW() AT TIME ZONE 'UTC'
+		WHERE id = $1
+	`, userID)
+	return err
+}
+
+func (r *UserRepo) ResetAndRestore(ctx context.Context, userID int64) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE users
+		SET status = 'active',
+		    subscription_status = 'free',
+		    stripe_customer_id = NULL,
+		    selected_career_paths = '[]'::jsonb,
+		    selected_interests = '[]'::jsonb,
+		    deleted_at = NULL,
+		    deleted_by = NULL,
+		    updated_at = NOW() AT TIME ZONE 'UTC'
+		WHERE id = $1
+	`, userID)
+	return err
 }

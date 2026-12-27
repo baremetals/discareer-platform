@@ -20,6 +20,10 @@ patches:
             value: "true"
           - name: ENABLE_GRPC_REFLECTION
             value: "true"
+          - name: ENABLE_DEV_TOKEN
+            value: "true"
+          - name: DISCAREER_DOMAIN_URL
+            value: "https://discareer.co.uk"
           - name: OTEL_EXPORTER_OTLP_ENDPOINT
             value: "otel-lgtm.observability.svc.cluster.local:4317"
           - name: OTEL_EXPORTER_OTLP_INSECURE

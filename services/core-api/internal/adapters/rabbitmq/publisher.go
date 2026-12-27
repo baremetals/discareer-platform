@@ -79,7 +79,6 @@ func (p *Publisher) ensureConnectedLocked() error {
 	return p.connectLocked()
 }
 
-// Ping verifies broker health and self-heals via reconnect if RabbitMQ restarted.
 func (p *Publisher) Ping(_ context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -101,34 +100,33 @@ func (p *Publisher) Close() error {
 	return errors.Join(errs...)
 }
 
-func (p *Publisher) PublishLoginOTPRequested(ctx context.Context, email, code string, ttl time.Duration) error {
+func (p *Publisher) PublishLoginOTPRequested(ctx context.Context, evt events.LoginOTPRequested) error {
+	return p.publish(ctx, events.EventLoginOTPRequested, evt)
+}
+
+func (p *Publisher) PublishUserRegistered(ctx context.Context, evt events.UserRegistered) error {
+	return p.publish(ctx, events.EventUserRegistered, evt)
+}
+
+func (p *Publisher) publish(ctx context.Context, eventType string, payload any) error {
 	tracer := otel.Tracer("core-api/event-bus")
-	ctx, span := tracer.Start(ctx, "eventbus.publish "+events.EventLoginOTPRequested,
+	ctx, span := tracer.Start(ctx, "eventbus.publish "+eventType,
 		trace.WithSpanKind(trace.SpanKindProducer),
 		trace.WithAttributes(
 			attribute.String("messaging.system", "rabbitmq"),
 			attribute.String("messaging.destination.name", amqptopology.ExchangeName),
-			attribute.String("messaging.rabbitmq.destination.routing_key", events.EventLoginOTPRequested),
+			attribute.String("messaging.rabbitmq.destination.routing_key", eventType),
 		),
 	)
 	defer span.End()
 
 	reqID := observability.RequestIDFromContext(ctx)
-	env, err := events.NewEnvelope(
-		events.EventLoginOTPRequested,
-		reqID,
-		events.LoginOTPRequested{
-			Email:            email,
-			OTPCode:          code,
-			ExpiresInSeconds: int(ttl.Seconds()),
-		},
-	)
+	env, err := events.NewEnvelope(eventType, reqID, payload)
 	if err != nil {
 		span.RecordError(err)
 		return err
 	}
 
-	// Broker-agnostic W3C trace injection inside Envelope.Trace
 	otel.GetTextMapPropagator().Inject(ctx, events.TraceCarrier(env.Trace))
 
 	body, err := json.Marshal(env)
@@ -159,7 +157,7 @@ func (p *Publisher) PublishLoginOTPRequested(ctx context.Context, email, code st
 	conf, err := p.ch.PublishWithDeferredConfirmWithContext(
 		pubCtx,
 		amqptopology.ExchangeName,
-		events.EventLoginOTPRequested,
+		eventType,
 		false,
 		false,
 		amqp.Publishing{
@@ -173,7 +171,7 @@ func (p *Publisher) PublishLoginOTPRequested(ctx context.Context, email, code st
 	)
 	if err != nil {
 		span.RecordError(err)
-		return fmt.Errorf("publish login otp event: %w", err)
+		return fmt.Errorf("publish %s: %w", eventType, err)
 	}
 
 	confirmed, err := conf.WaitContext(pubCtx)
@@ -182,7 +180,7 @@ func (p *Publisher) PublishLoginOTPRequested(ctx context.Context, email, code st
 		return fmt.Errorf("await broker confirmation: %w", err)
 	}
 	if !confirmed {
-		err = errors.New("broker nacked login otp event")
+		err = fmt.Errorf("broker nacked %s", eventType)
 		span.RecordError(err)
 		return err
 	}

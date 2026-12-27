@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Magic Link</title>
+    <style type="text/css">
+        /* Reset styles */
+        body, table, td, a {
+            -webkit-text-size-adjust: 100%;
+            -ms-text-size-adjust: 100%;
+        }
+        table, td {
+            mso-table-lspace: 0pt;
+            mso-table-rspace: 0pt;
+        }
+        img {
+            -ms-interpolation-mode: bicubic;
+            border: 0;
+        }
+
+        /* iOS blue links */
+        a[x-apple-data-detectors] {
+            color: inherit !important;
+            text-decoration: none !important;
+            font-size: inherit !important;
+            font-family: inherit !important;
+            font-weight: inherit !important;
+            line-height: inherit !important;
+        }
+
+        /* Client-specific resets */
+        .ReadMsgBody {
+            width: 100%;
+        }
+        .ExternalClass {
+            width: 100%;
+        }
+        .ExternalClass, .ExternalClass p, .ExternalClass span, .ExternalClass font, .ExternalClass td, .ExternalClass div {
+            line-height: 100%;
+        }
+
+        /* Responsive styles */
+        @media screen and (max-width: 600px) {
+            .email-container {
+                width: 100% !important;
+                max-width: 600px !important;
+            }
+            .fluid {
+                max-width: 100% !important;
+                height: auto !important;
+                margin-left: auto !important;
+                margin-right: auto !important;
+            }
+            .stack-column {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                direction: ltr !important;
+            }
+            .footer-links {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+            }
+            .footer-text {
+                text-align: center !important;
+            }
+        }
+    </style>
+</head>
+<body style="margin: 0; padding: 0; font-family: Arial, sans-serif;">
+    <!-- Preheader text (hidden) -->
+    <div style="display: none; max-height: 0; overflow: hidden;">
+        Magic link email
+    </div>
+
+    <!-- Email container -->
+    <table border="0" cellpadding="0" cellspacing="0" width="100%">
+        <tr>
+            <td align="center" valign="top">
+                <!-- Email Title -->
+                <table border="0" cellpadding="0" cellspacing="0" width="600" class="email-container" style="max-width: 600px; margin: auto;">
+                    <tr>
+                        <td align="center" valign="top" style="padding: 20px 0; color: #7a7a7a; font-size: 16px;">
+                            <!--Login link-->
+                        </td>
+                    </tr>
+                </table>
+
+                <!-- Email Body -->
+                <table border="0" cellpadding="0" cellspacing="0" width="600" class="email-container" style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 5px; overflow: hidden;">
+                    <!-- Logo -->
+                    <tr>
+                        <td align="center" valign="top" style="padding: 40px 0 30px 0;">
+                            <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                                <tr>
+                                    <td align="left" valign="top" style="padding: 0 0 0 40px;">
+                                        <img src="https://storage.googleapis.com/discareer-strapi-dev/app-logo-assets/logo-black-full.svg" alt="discareer logo" width="120" style="display: block; border-radius: 60px;">
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Salutation -->
+                    <tr>
+                        <td align="left" valign="top" style="padding: 30px 40px 0 40px; font-size: 24px; font-weight: bold; color: #000000;">
+                            Hi {{ .Name }},
+                        </td>
+                    </tr>
+
+                    <!-- Space -->
+                    <tr>
+                        <td align="left" valign="top" style="padding: 30px 40px 0 40px; font-size: 24px; font-weight: bold; color: #000000;">
+                        </td>
+                    </tr>
+
+                    <!-- Header Text -->
+                    <tr>
+                        <td align="left" valign="top" style="padding: 20px 40px 30px 40px; font-size: 32px; line-height: 24px; color: #E8694B; font-weight: bold">
+                            You're almost there
+                        </td>
+                    </tr>
+
+                    <!-- Main Text -->
+                    <tr>
+                        <td align="left" valign="top" style="padding: 20px 40px 30px 40px; font-size: 16px; line-height: 24px; color: #333333;">
+                            Click the button below to log in securely.
+                        </td>
+                    </tr>
+
+                    <!-- Button -->
+                    <tr>
+                        <td align="left" valign="top" style="padding: 0 40px 30px 40px;">
+                            <table border="0" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td align="center" style="border-radius: 4px; background-color: #E8694B;">
+                                        <a builder-link-id="1" href="{{ .URL }}" target="_blank" style="display: inline-block; padding:18px 50px; font-size: 16px; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: bold;">Complete log in</a>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Code Text -->
+                    <tr align="left" valign="top">
+                        <td align="left" valign="top">
+                            <table align="left" valign="top" width="100%" cellpadding="0" cellspacing="0" border="0">
+                                <tr align="left" valign="top">
+                                    <td align="left" valign="top" style="padding: 0 40px; font-size: 16px; line-height: 24px; color: #333333; text-align: left; vertical-align: middle; white-space: nowrap;">
+                                        Or use this code to log in securely: 
+                                    </td>
+                                </tr>
+                                <tr align="left" valign="top">
+                                    <td align="left" valign="top" style="padding: 0 40px; font-size: 16px; line-height: 40px; font-weight: 700; color: #E8694B; text-align: left; letter-spacing: 0px; font-family: 'Courier New', monospace; vertical-align: middle; white-space: nowrap;">
+                                        {{ .OTPCode }}
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Code Text -->
+                    <tr>
+                        <td align="left" valign="top" style="padding: 20px 40px 30px 40px; font-size: 16px; line-height: 24px; color: #333333;">
+                            The link and code above expires in 5 minutes
+                        </td>
+                    </tr>
+
+                    <!-- Space -->
+                    <tr>
+                        <td align="center" valign="top" style="padding: 20px 40px 30px 40px; font-size: 16px; line-height: 24px; color: #333333;">
+                        </td>
+                    </tr>
+
+                    <!-- Sign Off -->
+                    <tr>
+                        <td align="left" valign="top" style="padding: 0 40px 30px 40px; font-size: 14px; line-height: 20px; color: #333333;">
+                            Best Regards,<br>
+                            <strong>discareer team.</strong>
+                        </td>
+                    </tr>
+
+                    <!-- Divider -->
+                    <tr>
+                        <td align="center" valign="top" style="padding: 0 40px;">
+                            <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                                <tr>
+                                    <td align="center" valign="top" style="border-bottom: 1px solid #eeeeee;"></td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Social Media Icons -->
+                    <tr>
+                        <td align="center" valign="top" style="padding: 30px 40px;">
+                            <table border="0" cellpadding="0" cellspacing="0" align="center">
+                                <tr>
+                                    <td align="center" valign="middle" style="padding: 0 10px;">
+                                        <a builder-link-id="2" href="https://instagram.com/discareer" target="_blank">
+                                            <img src="https://storage.googleapis.com/discareer-strapi-dev/instagram_blk_35df099a98/instagram_blk_35df099a98.png" alt="Instagram logo" height="34" border="0" style="display: block; background-color: #ffffff; padding: 5px; border-radius: 10%;" />
+                                        </a>
+                                    </td>
+                                    <td align="center" valign="middle" style="padding: 0 10px;">
+                                        <a builder-link-id="3" href="https://tiktok.com/@discareer" target="_blank">
+                                            <img src="https://storage.googleapis.com/discareer-strapi-dev/tiktok_f9f1e59171/tiktok_f9f1e59171.png" alt="TikTok logo" height="34" border="0" style="display: block; background-color: #ffffff; padding: 5px; border-radius: 10%;" />
+                                        </a>
+                                    </td>
+                                    <td align="center" valign="middle" style="padding: 0 10px;">
+                                        <a builder-link-id="4" href="https://x.com/discareer_" target="_blank">
+                                            <img src="https://storage.googleapis.com/discareer-strapi-dev/x_426054fa92/x_426054fa92.png" alt="X logo" height="34" border="0" style="display: block; background-color: #ffffff; padding: 5px; border-radius: 10%;" />
+                                        </a>
+                                    </td>
+                                    <td align="center" valign="middle" style="padding: 0 10px;">
+                                        <a builder-link-id="5" href="https://linkedin.com/company/discareer" target="_blank">
+                                            <img src="https://storage.googleapis.com/discareer-strapi-dev/linked_614fcfde9e/linked_614fcfde9e.png" alt="LinkedIn logo" height="34" border="0" style="display: block; background-color: #ffffff; padding: 5px; border-radius: 10%;" />
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Divider -->
+                    <tr>
+                        <td align="center" valign="top" style="padding: 0 40px;">
+                            <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                                <tr>
+                                    <td align="center" valign="top" style="border-bottom: 1px solid #eeeeee;"></td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Rights -->
+                    <tr>
+                        <td align="center" valign="top" style="padding: 30px 40px 20px 40px; font-size: 14px; line-height: 20px; color: #666666;">
+                            © 2025 . All rights reserved.
+                        </td>
+                    </tr>
+
+                    <!-- Footer Message -->
+                    <tr>
+                        <td align="center" valign="top" style="padding: 0 40px 20px 40px; font-size: 12px; line-height: 18px; color: #666666; text-align: center;">
+                            You are receiving this mail because you registered to join the discareer platform as a user or a creator. This also shows that you agree to our Terms of use and Privacy Policies. If you no longer want to receive mails from use, click the unsubscribe link below to unsubscribe.
+                        </td>
+                    </tr>
+
+                    <!-- Footer Links -->
+                    <tr>
+                        <td align="center" valign="top" style="padding: 0 40px 40px 40px; font-size: 12px; line-height: 18px; color: #666666;">
+                            <a builder-link-id="6" href="https://www.discareer.co.uk/privacy" target="_blank" style="color: #666666; text-decoration: none;">Privacy policy</a> •
+                            <a builder-link-id="7" href="https://www.discareer.co.uk/terms" target="_blank" style="color: #666666; text-decoration: none;">Terms of service</a> •
+                            <a builder-link-id="8" href="https://www.discareer.com/support" target="_blank" style="color: #666666; text-decoration: none;">Support</a>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

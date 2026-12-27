@@ -73,13 +73,15 @@ func main() {
 	}
 	defer otpStore.Close()
 
-	tokenIssuer, err := firebaseadapter.NewTokenIssuer(
+	domainURL := os.Getenv("DISCAREER_DOMAIN_URL")
+	identityProvider, err := firebaseadapter.NewIdentityProvider(
 		startupCtx,
 		os.Getenv("FIREBASE_ADMIN_KEY_JSON"),
 		os.Getenv("FIREBASE_WEB_API_KEY"),
+		domainURL,
 	)
 	if err != nil {
-		logger.Error("failed to init firebase token issuer", "err", err)
+		logger.Error("failed to init firebase identity provider", "err", err)
 		os.Exit(1)
 	}
 
@@ -91,7 +93,8 @@ func main() {
 	defer bus.Close()
 
 	logDevOTP := os.Getenv("LOG_DEV_OTP") == "true"
-	authSvc := application.NewAuthService(repo, otpStore, tokenIssuer, bus, logDevOTP)
+	enableDevToken := os.Getenv("ENABLE_DEV_TOKEN") == "true"
+	authSvc := application.NewAuthService(repo, otpStore, identityProvider, bus, domainURL, logDevOTP)
 
 	grpcLis, err := net.Listen("tcp", ":50051")
 	if err != nil {
@@ -119,7 +122,7 @@ func main() {
 		httpadapter.DependencyCheck{Name: "event_bus", Ping: bus.Ping},
 	).RegisterRoutes(mux)
 	httpadapter.NewUserHandler(repo).RegisterRoutes(mux)
-	httpadapter.NewAuthHandler(authSvc).RegisterRoutes(mux)
+	httpadapter.NewAuthHandler(authSvc, enableDevToken).RegisterRoutes(mux)
 
 	httpServer := &http.Server{
 		Addr:              ":8000",

@@ -9,6 +9,25 @@ var (
 
 type OTPEmail struct {
 	ToEmail          string
+	FirstName        string
 	OTPCode          string
+	MagicLinkURL     string
+	Subject          string
 	ExpiresInMinutes int
+}
+
+type WelcomeEmail struct {
+	ToEmail   string
+	FirstName string
+}
+
+type LifecycleEmail struct {
+	ToEmail    string
+	Name       string
+	Subject    string
+	Title      string
+	Preheader  string
+	BodyText   string
+	ButtonURL  string
+	ButtonText string
 }

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ .Title }}</title>
+    <style type="text/css">
+        body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
+        table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
+        img { -ms-interpolation-mode: bicubic; border: 0; display: block; }
+        a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+        @media screen and (max-width: 620px) {
+            .email-wrap { width: 100% !important; }
+            .mob-pad    { padding: 32px 24px !important; }
+            .hero-h1    { font-size: 26px !important; line-height: 34px !important; }
+        }
+    </style>
+</head>
+
+<body style="margin:0;padding:0;background-color:#0b0f19;font-family:'Segoe UI',Inter,Helvetica,Arial,sans-serif;">
+
+    <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ .Preheader }}&nbsp;&#847;&nbsp;&#847;&nbsp;</div>
+
+    <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:#0b0f19;">
+        <tr>
+            <td align="center" style="padding:36px 16px 60px 16px;">
+                <table border="0" cellpadding="0" cellspacing="0" width="600" class="email-wrap" style="max-width:600px;">
+
+                    <!-- ═══ HEADER ═══ -->
+                    <tr>
+                        <td style="background-color:#0b0f19;border-radius:14px 14px 0 0;padding:24px 40px;" class="mob-pad">
+                            <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                                <tr>
+                                    <td align="left" valign="middle">
+                                        <img src="https://storage.googleapis.com/discareer-strapi-dev/app-logo-assets/logo-black-full.svg"
+                                             alt="discareer" height="40"
+                                             style="height:40px;width:auto;">
+                                    </td>
+                                    <td align="right" valign="middle">
+                                        <table border="0" cellpadding="0" cellspacing="0">
+                                            <tr>
+                                                <td style="padding:0 10px;">
+                                                    <a href="https://instagram.com/discareer" target="_blank">
+                                                        <img src="https://storage.googleapis.com/discareer-strapi-dev/instagram_blk_35df099a98/instagram_blk_35df099a98.png"
+                                                             alt="IG" height="28" style="height:28px;width:auto;filter:invert(100%);opacity:0.85;">
+                                                    </a>
+                                                </td>
+                                                <td style="padding:0 10px;">
+                                                    <a href="https://tiktok.com/@discareer" target="_blank">
+                                                        <img src="https://storage.googleapis.com/discareer-strapi-dev/tiktok_f9f1e59171/tiktok_f9f1e59171.png"
+                                                             alt="TT" height="28" style="height:28px;width:auto;filter:invert(100%);opacity:0.85;">
+                                                    </a>
+                                                </td>
+                                                <td style="padding:0 10px;">
+                                                    <a href="https://x.com/discareer_" target="_blank">
+                                                        <img src="https://storage.googleapis.com/discareer-strapi-dev/x_426054fa92/x_426054fa92.png"
+                                                             alt="X" height="28" style="height:28px;width:auto;filter:invert(100%);opacity:0.85;">
+                                                    </a>
+                                                </td>
+                                                <td style="padding:0 10px;">
+                                                    <a href="https://linkedin.com/company/discareer" target="_blank">
+                                                        <img src="https://storage.googleapis.com/discareer-strapi-dev/linked_614fcfde9e/linked_614fcfde9e.png"
+                                                             alt="LN" height="28" style="height:28px;width:auto;filter:invert(100%);opacity:0.85;">
+                                                    </a>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- coral rule -->
+                    <tr><td style="background-color:#E8694B;height:3px;font-size:0;">&nbsp;</td></tr>
+
+                    <!-- ═══ HERO BOX ═══ -->
+                    <tr>
+                        <td style="background-color:#111827;padding:52px 40px 48px 40px;" class="mob-pad">
+                            <p style="margin:0 0 6px 0;font-size:11px;font-weight:700;color:#E8694B;text-transform:uppercase;letter-spacing:2.5px;">{{ .Name }},</p>
+                            <h1 class="hero-h1" style="margin:0 0 24px 0;font-size:30px;font-weight:800;color:#FFFFFF;line-height:40px;letter-spacing:-0.5px;">
+                                {{ .Title }}
+                            </h1>
+                            <p style="margin:0 0 36px 0;font-size:15px;line-height:27px;color:#6B7280;white-space:pre-line;">{{ .BodyText }}</p>
+
+                            {% if button_url and button_text %}
+                            <table border="0" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td style="background-color:#E8694B;border-radius:8px;">
+                                        <a href="{{ .ButtonURL }}" target="_blank"
+                                           style="display:inline-block;padding:15px 36px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;letter-spacing:0.2px;">
+                                            {{ .ButtonText }}
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endif %}
+                        </td>
+                    </tr>
+
+                    <tr><td style="background-color:#0b0f19;height:4px;font-size:0;">&nbsp;</td></tr>
+
+                    <!-- ═══ FOOTER ═══ -->
+                    <tr>
+                        <td style="background-color:#111827;border-radius:0 0 14px 14px;padding:28px 40px;" class="mob-pad">
+                            <p style="margin:0 0 10px 0;font-size:11px;line-height:19px;color:#374151;">
+                                You're receiving this because you have a discareer account.
+                                <a href="https://www.discareer.co.uk/terms" target="_blank" style="color:#374151;text-decoration:underline;">Terms</a>
+                                &amp;
+                                <a href="https://www.discareer.co.uk/privacy" target="_blank" style="color:#374151;text-decoration:underline;">Privacy Policy</a>.
+                            </p>
+                            <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                                <tr>
+                                    <td><p style="margin:0;font-size:11px;color:#374151;">&copy; 2026 discareer. All rights reserved.</p></td>
+                                    <td align="right">
+                                        <a href="https://www.discareer.co.uk/support" target="_blank"
+                                           style="font-size:11px;font-weight:600;color:#4B5563;text-decoration:none;">Support</a>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                </table>
+            </td>
+        </tr>
+    </table>
+
+</body>
+</html>

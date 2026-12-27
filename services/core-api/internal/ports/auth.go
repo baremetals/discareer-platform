@@ -3,13 +3,17 @@ package ports
 import (
 	"context"
 	"time"
+
+	"discareer.co.uk/core-api/internal/domain"
+	"discareer.co.uk/events"
 )
 
 type OTPStore interface {
-	Set(ctx context.Context, email string, code string, ttl time.Duration) error
-	// VerifyAndConsume atomically validates the OTP, deletes it on success,
-	// tracks failed attempts, and invalidates the OTP after maxAttempts failures.
-	VerifyAndConsume(ctx context.Context, email string, code string, maxAttempts int) (bool, error)
+	SetOTP(ctx context.Context, prefix, email, code string, ttl time.Duration) error
+	VerifyAndConsumeOTP(ctx context.Context, prefix, email, code string, maxAttempts int) (bool, error)
+	SavePending(ctx context.Context, prefix, email string, data domain.PendingAuth, ttl time.Duration) error
+	GetPending(ctx context.Context, prefix, email string) (*domain.PendingAuth, error)
+	DeletePending(ctx context.Context, prefix, email string) error
 }
 
 type AuthTokens struct {
@@ -18,10 +22,23 @@ type AuthTokens struct {
 	ExpiresIn    string `json:"expiresIn"`
 }
 
-type TokenIssuer interface {
-	IssueTokens(ctx context.Context, firebaseUID string) (*AuthTokens, error)
+// VerifiedIdentity holds claims cryptographically verified by Firebase Admin SDK.
+type VerifiedIdentity struct {
+	UID           string
+	Email         string
+	EmailVerified bool
+	Provider      string
+}
+
+type IdentityProvider interface {
+	GenerateEmailSignInLink(ctx context.Context, email, appType, code string) (string, error)
+	VerifyIDToken(ctx context.Context, idToken string) (*VerifiedIdentity, error)
+	EnsureUser(ctx context.Context, email, displayName string) (string, error)
+	EnableUser(ctx context.Context, firebaseUID string) error
+	IssueDevIDToken(ctx context.Context, firebaseUID string) (*AuthTokens, error)
 }
 
 type EventPublisher interface {
-	PublishLoginOTPRequested(ctx context.Context, email, code string, ttl time.Duration) error
+	PublishLoginOTPRequested(ctx context.Context, evt events.LoginOTPRequested) error
+	PublishUserRegistered(ctx context.Context, evt events.UserRegistered) error
 }

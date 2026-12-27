@@ -30,3 +30,13 @@ func (s *ConsoleSender) SendLoginOTP(_ context.Context, email domain.OTPEmail) e
 	)
 	return nil
 }
+
+func (s *ConsoleSender) SendWelcome(_ context.Context, email domain.WelcomeEmail) error {
+	slog.Info("[console-email] sending welcome email", "to", email.ToEmail, "name", email.FirstName)
+	return nil
+}
+
+func (s *ConsoleSender) SendLifecycle(_ context.Context, email domain.LifecycleEmail) error {
+	slog.Info("[console-email] sending lifecycle email", "to", email.ToEmail, "subject", email.Subject)
+	return nil
+}

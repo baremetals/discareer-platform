@@ -9,7 +9,9 @@ import (
 )
 
 const (
-	EventLoginOTPRequested = "auth.login_otp.requested"
+	EventLoginOTPRequested       = "auth.login_otp.requested"
+	EventUserRegistered          = "auth.user.registered"
+	EventLifecycleEmailRequested = "notifications.lifecycle_email.requested"
 )
 
 // TraceCarrier adapts Envelope.Trace for OpenTelemetry W3C Inject/Extract
@@ -38,8 +40,28 @@ type Envelope struct {
 
 type LoginOTPRequested struct {
 	Email            string `json:"email"`
+	FirstName        string `json:"firstName,omitempty"`
 	OTPCode          string `json:"otpCode"`
+	MagicLinkURL     string `json:"magicLinkUrl,omitempty"`
+	Subject          string `json:"subject,omitempty"`
 	ExpiresInSeconds int    `json:"expiresInSeconds"`
+}
+
+type UserRegistered struct {
+	UserID    int64  `json:"userId"`
+	Email     string `json:"email"`
+	FirstName string `json:"firstName"`
+}
+
+type LifecycleEmailRequested struct {
+	Email      string `json:"email"`
+	Name       string `json:"name"`
+	Subject    string `json:"subject"`
+	Title      string `json:"title"`
+	Preheader  string `json:"preheader"`
+	BodyText   string `json:"bodyText"`
+	ButtonURL  string `json:"buttonUrl"`
+	ButtonText string `json:"buttonText"`
 }
 
 func newEventID() string {

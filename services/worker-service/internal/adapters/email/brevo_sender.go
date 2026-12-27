@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -20,11 +19,12 @@ type BrevoConfig struct {
 	APIKey    string
 	FromEmail string
 	FromName  string
-	Endpoint  string // Optional override for tests; defaults to Brevo v3 API
+	Endpoint  string
 }
 
 type BrevoSender struct {
 	cfg        BrevoConfig
+	renderer   *Renderer
 	httpClient *http.Client
 }
 
@@ -38,36 +38,65 @@ func NewBrevoSender(cfg BrevoConfig) (*BrevoSender, error) {
 	if cfg.Endpoint == "" {
 		cfg.Endpoint = defaultBrevoURL
 	}
+	renderer, err := NewRenderer()
+	if err != nil {
+		return nil, err
+	}
 	return &BrevoSender{
 		cfg:        cfg,
+		renderer:   renderer,
 		httpClient: &http.Client{Timeout: 10 * time.Second},
 	}, nil
 }
 
 func (s *BrevoSender) SendLoginOTP(ctx context.Context, email domain.OTPEmail) error {
-	escapedCode := html.EscapeString(email.OTPCode)
-	textContent := fmt.Sprintf(
+	htmlBody, err := s.renderer.RenderOTP(email)
+	if err != nil {
+		return fmt.Errorf("%w: %v", domain.ErrPermanentFailure, err)
+	}
+	subject := email.Subject
+	if subject == "" {
+		subject = "Sign in to discareer"
+	}
+	textBody := fmt.Sprintf(
 		"Your discareer login verification code is: %s\n\nThis code expires in %d minutes.",
 		email.OTPCode, email.ExpiresInMinutes,
 	)
-	htmlContent := fmt.Sprintf(
-		"<p>Your <strong>discareer</strong> login verification code is:</p>"+
-			"<h2 style=\"letter-spacing:4px;\">%s</h2>"+
-			"<p>This code expires in %d minutes.</p>",
-		escapedCode, email.ExpiresInMinutes,
-	)
+	return s.send(ctx, email.ToEmail, email.FirstName, subject, htmlBody, textBody)
+}
+
+func (s *BrevoSender) SendWelcome(ctx context.Context, email domain.WelcomeEmail) error {
+	htmlBody, err := s.renderer.RenderWelcome(email)
+	if err != nil {
+		return fmt.Errorf("%w: %v", domain.ErrPermanentFailure, err)
+	}
+	textBody := fmt.Sprintf("Welcome to discareer, %s!", safeName(email.FirstName))
+	return s.send(ctx, email.ToEmail, email.FirstName, "Welcome to discareer", htmlBody, textBody)
+}
+
+func (s *BrevoSender) SendLifecycle(ctx context.Context, email domain.LifecycleEmail) error {
+	htmlBody, err := s.renderer.RenderLifecycle(email)
+	if err != nil {
+		return fmt.Errorf("%w: %v", domain.ErrPermanentFailure, err)
+	}
+	return s.send(ctx, email.ToEmail, email.Name, email.Subject, htmlBody, email.BodyText)
+}
+
+func (s *BrevoSender) send(ctx context.Context, toEmail, toName, subject, htmlBody, textBody string) error {
+	recipient := map[string]string{"email": toEmail}
+	if toName != "" {
+		recipient["name"] = toName
+	}
 
 	payload := map[string]any{
 		"sender": map[string]string{
 			"name":  s.cfg.FromName,
 			"email": s.cfg.FromEmail,
 		},
-		"to": []map[string]string{
-			{"email": email.ToEmail},
-		},
-		"subject":     "Sign in to discareer",
-		"htmlContent": htmlContent,
-		"textContent": textContent,
+		"to":          []map[string]string{recipient},
+		"subject":     subject,
+		"htmlContent": htmlBody,
+		"textContent": textBody,
 	}
 
 	raw, err := json.Marshal(payload)

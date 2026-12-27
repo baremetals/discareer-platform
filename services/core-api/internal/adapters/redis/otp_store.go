@@ -2,11 +2,15 @@ package redisadapter
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"discareer.co.uk/core-api/internal/domain"
 )
 
 var verifyAndConsumeScript = redis.NewScript(`
@@ -56,27 +60,35 @@ func (s *OTPStore) Ping(ctx context.Context) error {
 	return s.client.Ping(ctx).Err()
 }
 
-func otpKey(email string) string {
-	return "core:otp:login:" + strings.ToLower(strings.TrimSpace(email))
+func normEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }
 
-func attemptsKey(email string) string {
-	return "core:otp:attempts:" + strings.ToLower(strings.TrimSpace(email))
+func otpKey(prefix, email string) string {
+	return fmt.Sprintf("core:otp:%s:%s", prefix, normEmail(email))
 }
 
-func (s *OTPStore) Set(ctx context.Context, email, code string, ttl time.Duration) error {
+func attemptsKey(prefix, email string) string {
+	return fmt.Sprintf("core:otp_attempts:%s:%s", prefix, normEmail(email))
+}
+
+func pendingKey(prefix, email string) string {
+	return fmt.Sprintf("core:pending:%s:%s", prefix, normEmail(email))
+}
+
+func (s *OTPStore) SetOTP(ctx context.Context, prefix, email, code string, ttl time.Duration) error {
 	pipe := s.client.TxPipeline()
-	pipe.Set(ctx, otpKey(email), code, ttl)
-	pipe.Del(ctx, attemptsKey(email))
+	pipe.Set(ctx, otpKey(prefix, email), code, ttl)
+	pipe.Del(ctx, attemptsKey(prefix, email))
 	_, err := pipe.Exec(ctx)
 	return err
 }
 
-func (s *OTPStore) VerifyAndConsume(ctx context.Context, email, code string, maxAttempts int) (bool, error) {
+func (s *OTPStore) VerifyAndConsumeOTP(ctx context.Context, prefix, email, code string, maxAttempts int) (bool, error) {
 	res, err := verifyAndConsumeScript.Run(
 		ctx,
 		s.client,
-		[]string{otpKey(email), attemptsKey(email)},
+		[]string{otpKey(prefix, email), attemptsKey(prefix, email)},
 		strings.TrimSpace(code),
 		maxAttempts,
 	).Int()
@@ -84,4 +96,31 @@ func (s *OTPStore) VerifyAndConsume(ctx context.Context, email, code string, max
 		return false, err
 	}
 	return res == 1, nil
+}
+
+func (s *OTPStore) SavePending(ctx context.Context, prefix, email string, data domain.PendingAuth, ttl time.Duration) error {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return fmt.Errorf("marshal pending auth: %w", err)
+	}
+	return s.client.Set(ctx, pendingKey(prefix, email), raw, ttl).Err()
+}
+
+func (s *OTPStore) GetPending(ctx context.Context, prefix, email string) (*domain.PendingAuth, error) {
+	raw, err := s.client.Get(ctx, pendingKey(prefix, email)).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var data domain.PendingAuth
+	if err := json.Unmarshal(raw, &data); err != nil {
+		return nil, fmt.Errorf("unmarshal pending auth: %w", err)
+	}
+	return &data, nil
+}
+
+func (s *OTPStore) DeletePending(ctx context.Context, prefix, email string) error {
+	return s.client.Del(ctx, pendingKey(prefix, email)).Err()
 }

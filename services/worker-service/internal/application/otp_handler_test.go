@@ -14,23 +14,33 @@ import (
 )
 
 type fakeEmailSender struct {
-	failTimes int32
-	calls     atomic.Int32
-	lastEmail domain.OTPEmail
+	failTimes    int32
+	calls        atomic.Int32
+	welcomeCalls atomic.Int32
+	lastEmail    domain.OTPEmail
 }
 
 func (f *fakeEmailSender) SendLoginOTP(_ context.Context, email domain.OTPEmail) error {
 	n := f.calls.Add(1)
 	f.lastEmail = email
 	if n <= f.failTimes {
-		return errors.New("temporary smtp timeout")
+		return errors.New("temporary brevo timeout")
 	}
 	return nil
 }
 
-func mustEnvelope(t *testing.T, occurredAt time.Time, payload any) events.Envelope {
+func (f *fakeEmailSender) SendWelcome(_ context.Context, _ domain.WelcomeEmail) error {
+	f.welcomeCalls.Add(1)
+	return nil
+}
+
+func (f *fakeEmailSender) SendLifecycle(_ context.Context, _ domain.LifecycleEmail) error {
+	return nil
+}
+
+func mustEnvelope(t *testing.T, eventType string, occurredAt time.Time, payload any) events.Envelope {
 	t.Helper()
-	env, err := events.NewEnvelope(events.EventLoginOTPRequested, "req-test", payload)
+	env, err := events.NewEnvelope(eventType, "req-test", payload)
 	if err != nil {
 		t.Fatalf("new envelope: %v", err)
 	}
@@ -39,11 +49,12 @@ func mustEnvelope(t *testing.T, occurredAt time.Time, payload any) events.Envelo
 }
 
 func TestOTPHandler_SuccessAfterTransientRetries(t *testing.T) {
-	sender := &fakeEmailSender{failTimes: 2} // Fails twice, succeeds on 3rd attempt
+	sender := &fakeEmailSender{failTimes: 2}
 	handler := application.NewOTPNotificationHandler(sender).WithRetryBackoff(1 * time.Millisecond)
 
-	env := mustEnvelope(t, time.Now().UTC(), events.LoginOTPRequested{
+	env := mustEnvelope(t, events.EventLoginOTPRequested, time.Now().UTC(), events.LoginOTPRequested{
 		Email:            "daniel@discareer.co.uk",
+		FirstName:        "Daniel",
 		OTPCode:          "123456",
 		ExpiresInSeconds: 300,
 	})
@@ -60,7 +71,7 @@ func TestOTPHandler_DeadLettersAfterMaxAttempts(t *testing.T) {
 	sender := &fakeEmailSender{failTimes: 10}
 	handler := application.NewOTPNotificationHandler(sender).WithRetryBackoff(1 * time.Millisecond)
 
-	env := mustEnvelope(t, time.Now().UTC(), events.LoginOTPRequested{
+	env := mustEnvelope(t, events.EventLoginOTPRequested, time.Now().UTC(), events.LoginOTPRequested{
 		Email:            "daniel@discareer.co.uk",
 		OTPCode:          "123456",
 		ExpiresInSeconds: 300,
@@ -79,7 +90,7 @@ func TestOTPHandler_DropsExpiredOTPWithoutEmailing(t *testing.T) {
 	sender := &fakeEmailSender{}
 	handler := application.NewOTPNotificationHandler(sender)
 
-	env := mustEnvelope(t, time.Now().UTC().Add(-10*time.Minute), events.LoginOTPRequested{
+	env := mustEnvelope(t, events.EventLoginOTPRequested, time.Now().UTC().Add(-10*time.Minute), events.LoginOTPRequested{
 		Email:            "daniel@discareer.co.uk",
 		OTPCode:          "123456",
 		ExpiresInSeconds: 300,
@@ -90,6 +101,24 @@ func TestOTPHandler_DropsExpiredOTPWithoutEmailing(t *testing.T) {
 	}
 	if sender.calls.Load() != 0 {
 		t.Fatalf("expected 0 emails sent for expired OTP, got %d", sender.calls.Load())
+	}
+}
+
+func TestOTPHandler_DispatchesWelcomeEmail(t *testing.T) {
+	sender := &fakeEmailSender{}
+	handler := application.NewOTPNotificationHandler(sender)
+
+	env := mustEnvelope(t, events.EventUserRegistered, time.Now().UTC(), events.UserRegistered{
+		UserID:    42,
+		Email:     "newuser@discareer.co.uk",
+		FirstName: "Daniel",
+	})
+
+	if err := handler.Handle(context.Background(), env); err != nil {
+		t.Fatalf("expected welcome email dispatched, got %v", err)
+	}
+	if sender.welcomeCalls.Load() != 1 {
+		t.Fatalf("expected 1 welcome call, got %d", sender.welcomeCalls.Load())
 	}
 }
 

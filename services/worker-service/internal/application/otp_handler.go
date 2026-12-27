@@ -39,12 +39,11 @@ func (h *OTPNotificationHandler) WithRetryBackoff(d time.Duration) *OTPNotificat
 }
 
 func (h *OTPNotificationHandler) Handle(ctx context.Context, env events.Envelope) error {
-	// Extract broker-agnostic W3C traceparent from Envelope.Trace
 	if len(env.Trace) > 0 {
 		ctx = otel.GetTextMapPropagator().Extract(ctx, events.TraceCarrier(env.Trace))
 	}
 
-	tracer := otel.Tracer("worker-service/otp")
+	tracer := otel.Tracer("worker-service/notifications")
 	ctx, span := tracer.Start(ctx, "worker.consume "+env.EventType,
 		trace.WithSpanKind(trace.SpanKindConsumer),
 		trace.WithAttributes(
@@ -55,12 +54,21 @@ func (h *OTPNotificationHandler) Handle(ctx context.Context, env events.Envelope
 	)
 	defer span.End()
 
-	if env.EventType != events.EventLoginOTPRequested {
+	switch env.EventType {
+	case events.EventLoginOTPRequested:
+		return h.handleLoginOTP(ctx, span, env)
+	case events.EventUserRegistered:
+		return h.handleWelcome(ctx, span, env)
+	case events.EventLifecycleEmailRequested:
+		return h.handleLifecycle(ctx, span, env)
+	default:
 		err := fmt.Errorf("%w: unsupported event type %q", domain.ErrPermanentFailure, env.EventType)
 		span.RecordError(err)
 		return err
 	}
+}
 
+func (h *OTPNotificationHandler) handleLoginOTP(ctx context.Context, span trace.Span, env events.Envelope) error {
 	var payload events.LoginOTPRequested
 	if err := json.Unmarshal(env.Payload, &payload); err != nil {
 		err = fmt.Errorf("%w: decode login otp payload: %v", domain.ErrPermanentFailure, err)
@@ -73,7 +81,6 @@ func (h *OTPNotificationHandler) Handle(ctx context.Context, env events.Envelope
 		return err
 	}
 
-	// Never email an OTP whose validity window has already elapsed
 	if payload.ExpiresInSeconds > 0 && !env.OccurredAt.IsZero() {
 		expiresAt := env.OccurredAt.Add(time.Duration(payload.ExpiresInSeconds) * time.Second)
 		if h.nowFn().After(expiresAt) {
@@ -92,16 +99,71 @@ func (h *OTPNotificationHandler) Handle(ctx context.Context, env events.Envelope
 	}
 	msg := domain.OTPEmail{
 		ToEmail:          payload.Email,
+		FirstName:        payload.FirstName,
 		OTPCode:          payload.OTPCode,
+		MagicLinkURL:     payload.MagicLinkURL,
+		Subject:          payload.Subject,
 		ExpiresInMinutes: expiresMins,
 	}
 
+	return h.withRetries(ctx, span, env, func() error {
+		return h.sender.SendLoginOTP(ctx, msg)
+	})
+}
+
+func (h *OTPNotificationHandler) handleWelcome(ctx context.Context, span trace.Span, env events.Envelope) error {
+	var payload events.UserRegistered
+	if err := json.Unmarshal(env.Payload, &payload); err != nil {
+		err = fmt.Errorf("%w: decode user registered payload: %v", domain.ErrPermanentFailure, err)
+		span.RecordError(err)
+		return err
+	}
+	if payload.Email == "" {
+		err := fmt.Errorf("%w: missing email in user.registered event", domain.ErrPermanentFailure)
+		span.RecordError(err)
+		return err
+	}
+	return h.withRetries(ctx, span, env, func() error {
+		return h.sender.SendWelcome(ctx, domain.WelcomeEmail{
+			ToEmail:   payload.Email,
+			FirstName: payload.FirstName,
+		})
+	})
+}
+
+func (h *OTPNotificationHandler) handleLifecycle(ctx context.Context, span trace.Span, env events.Envelope) error {
+	var payload events.LifecycleEmailRequested
+	if err := json.Unmarshal(env.Payload, &payload); err != nil {
+		err = fmt.Errorf("%w: decode lifecycle email payload: %v", domain.ErrPermanentFailure, err)
+		span.RecordError(err)
+		return err
+	}
+	if payload.Email == "" || payload.Subject == "" {
+		err := fmt.Errorf("%w: missing email or subject in lifecycle event", domain.ErrPermanentFailure)
+		span.RecordError(err)
+		return err
+	}
+	return h.withRetries(ctx, span, env, func() error {
+		return h.sender.SendLifecycle(ctx, domain.LifecycleEmail{
+			ToEmail:    payload.Email,
+			Name:       payload.Name,
+			Subject:    payload.Subject,
+			Title:      payload.Title,
+			Preheader:  payload.Preheader,
+			BodyText:   payload.BodyText,
+			ButtonURL:  payload.ButtonURL,
+			ButtonText: payload.ButtonText,
+		})
+	})
+}
+
+func (h *OTPNotificationHandler) withRetries(ctx context.Context, span trace.Span, env events.Envelope, fn func() error) error {
 	var lastErr error
 	for attempt := 1; attempt <= MaxDeliveryAttempts; attempt++ {
-		if err := h.sender.SendLoginOTP(ctx, msg); err == nil {
-			slog.Info("login OTP email dispatched",
+		if err := fn(); err == nil {
+			slog.Info("notification email dispatched",
 				"event_id", env.EventID,
-				"email", payload.Email,
+				"event_type", env.EventType,
 				"attempt", attempt,
 				"request_id", env.RequestID,
 				"trace_id", span.SpanContext().TraceID().String(),
@@ -113,7 +175,7 @@ func (h *OTPNotificationHandler) Handle(ctx context.Context, env events.Envelope
 				span.RecordError(err)
 				return err
 			}
-			slog.Warn("OTP email delivery attempt failed",
+			slog.Warn("email delivery attempt failed",
 				"event_id", env.EventID,
 				"attempt", attempt,
 				"max_attempts", MaxDeliveryAttempts,
