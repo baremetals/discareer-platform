@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.10.0"
+  required_version = ">= 1.12.0"
 
   required_providers {
     oci = {
@@ -8,15 +8,8 @@ terraform {
     }
   }
 
-  # Provide `bucket`, `key` (per-environment), `region`, and `endpoints` via backend.hcl
-  backend "s3" {
-    use_lockfile                = true
-    skip_region_validation      = true
-    skip_credentials_validation = true
-    skip_requesting_account_id  = true
-    skip_metadata_api_check     = true
-    use_path_style              = true
-  }
+  # Supply bucket, namespace, key (per-env), region, auth, and config_file_profile via backend.hcl
+  backend "oci" {}
 }
 
 provider "oci" {

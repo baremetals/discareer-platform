@@ -1,0 +1,201 @@
+name: CD - Terraform (OCI Dev via OIDC)
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - "platform/terraform/**"
+      - "services/*/infra/terraform/**"
+      - ".github/workflows/cd-terraform.yml"
+  push:
+    branches: [dev]
+    paths:
+      - "platform/terraform/**"
+      - "services/*/infra/terraform/**"
+      - ".github/workflows/cd-terraform.yml"
+  schedule:
+    # Weekly drift detection (Mondays 06:00 UTC)
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Terraform action to run against dev"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - apply
+
+permissions:
+  id-token: write # Required for GitHub Actions OIDC JWT
+  contents: read
+
+concurrency:
+  group: terraform-dev
+  cancel-in-progress: false
+
+jobs:
+  terraform-dev:
+    name: Terraform (${{ vars.TF_ENV || 'dev' }})
+    runs-on: ubuntu-latest
+    environment: dev
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+
+    env:
+      OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+      OCI_IDCS_DOMAIN_URL: ${{ secrets.OCI_IDCS_DOMAIN_URL }}
+      OCI_OIDC_CLIENT_ID: ${{ secrets.OCI_OIDC_CLIENT_ID }}
+      OCI_OIDC_CLIENT_SECRET: ${{ secrets.OCI_OIDC_CLIENT_SECRET }}
+      OCI_REGION: ${{ vars.OCI_REGION }}
+      OCI_NAMESPACE: ${{ vars.OCI_NAMESPACE }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_ENV: ${{ vars.TF_ENV }}
+      OCI_AUTH: SecurityToken
+      TF_VAR_oci_config_profile: GITHUB_OIDC
+      TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+      TF_VAR_region: ${{ vars.OCI_REGION }}
+      TF_VAR_environment: ${{ vars.TF_ENV }}
+      TF_VAR_existing_vault_id: ${{ secrets.OCI_EXISTING_VAULT_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Authenticate to OCI via GitHub OIDC (Workload Identity Federation)
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.oci"
+          chmod 700 "$HOME/.oci"
+
+          # 1. Generate ephemeral per-run RSA keypair (never stored anywhere)
+          openssl genrsa -out "$HOME/.oci/ephemeral.pem" 2048 2>/dev/null
+          chmod 600 "$HOME/.oci/ephemeral.pem"
+          PUBLIC_KEY=$(openssl rsa -in "$HOME/.oci/ephemeral.pem" -pubout 2>/dev/null | sed '1d;$d' | tr -d '\n')
+
+          # 2. Fetch short-lived GitHub OIDC JWT
+          GITHUB_JWT=$(curl -fsSL \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}" | jq -r '.value')
+
+          # 3. Exchange GitHub JWT for a short-lived OCI User Principal Session Token (UPST)
+          DOMAIN_URL="${OCI_IDCS_DOMAIN_URL%/}"
+          TOKEN_RESPONSE=$(curl -sS -X POST "${DOMAIN_URL}/oauth2/v1/token" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            -u "${OCI_OIDC_CLIENT_ID}:${OCI_OIDC_CLIENT_SECRET}" \
+            --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
+            --data-urlencode "requested_token_type=urn:oci:token-type:oci-upst" \
+            --data-urlencode "subject_token_type=jwt" \
+            --data-urlencode "subject_token=${GITHUB_JWT}" \
+            --data-urlencode "public_key=${PUBLIC_KEY}")
+
+          UPST_TOKEN=$(echo "$TOKEN_RESPONSE" | jq -r '.token // .access_token // empty')
+          if [ -z "$UPST_TOKEN" ]; then
+            echo "::error::OCI OIDC token exchange failed (check Identity Propagation Trust & Confidential App)"
+            echo "$TOKEN_RESPONSE" | jq 'del(.token, .access_token)' || true
+            exit 1
+          fi
+
+          printf '%s' "$UPST_TOKEN" > "$HOME/.oci/upst_token"
+          chmod 600 "$HOME/.oci/upst_token"
+
+          # 4. Write ephemeral ~/.oci/config profile used by BOTH native backend "oci" and oracle/oci provider
+          cat > "$HOME/.oci/config" <<EOF
+          [GITHUB_OIDC]
+          tenancy=${OCI_TENANCY_OCID}
+          region=${OCI_REGION}
+          key_file=${HOME}/.oci/ephemeral.pem
+          security_token_file=${HOME}/.oci/upst_token
+          EOF
+          chmod 600 "$HOME/.oci/config"
+          echo "Authenticated to OCI via short-lived OIDC UPST SecurityToken."
+
+      - name: Determine execution mode
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "action=apply" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "action=${{ inputs.action }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "action=drift" >> "$GITHUB_OUTPUT"
+          else
+            echo "action=plan" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Layer 1 — Platform (${{ vars.TF_ENV }})
+        id: layer1
+        run: |
+          set -euo pipefail
+          cat > /tmp/platform-backend.hcl <<EOF
+          bucket              = "${TF_STATE_BUCKET}"
+          namespace           = "${OCI_NAMESPACE}"
+          region              = "${OCI_REGION}"
+          auth                = "SecurityToken"
+          config_file_profile = "GITHUB_OIDC"
+          EOF
+
+          cd "platform/terraform/environments/${TF_ENV}"
+          terraform init -input=false -backend-config=/tmp/platform-backend.hcl
+
+          echo "## Layer 1: platform/terraform/environments/${TF_ENV} (\`${{ steps.mode.outputs.action }}\`)" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${{ steps.mode.outputs.action }}" = "apply" ]; then
+            terraform apply -input=false -auto-approve -no-color | tee /tmp/layer1.log
+          elif [ "${{ steps.mode.outputs.action }}" = "drift" ]; then
+            terraform plan -input=false -detailed-exitcode -no-color | tee /tmp/layer1.log
+          else
+            terraform plan -input=false -no-color | tee /tmp/layer1.log
+          fi
+
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          tail -n 60 /tmp/layer1.log >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+          COMPARTMENT_ID=$(terraform output -raw compartment_id)
+          VCN_ID=$(terraform output -raw vcn_id)
+          echo "::add-mask::${COMPARTMENT_ID}"
+          echo "::add-mask::${VCN_ID}"
+          echo "compartment_id=${COMPARTMENT_ID}" >> "$GITHUB_OUTPUT"
+          echo "vcn_id=${VCN_ID}" >> "$GITHUB_OUTPUT"
+
+      - name: Layer 2 — Service Stacks (${{ vars.TF_ENV }})
+        env:
+          TF_VAR_compartment_id: ${{ steps.layer1.outputs.compartment_id }}
+          TF_VAR_vcn_id: ${{ steps.layer1.outputs.vcn_id }}
+        run: |
+          set -euo pipefail
+          for svc in core-api billing-service worker-service; do
+            echo "=== Layer 2: ${svc} (${{ steps.mode.outputs.action }}) ==="
+            cat > "/tmp/${svc}-backend.hcl" <<EOF
+          bucket              = "${TF_STATE_BUCKET}"
+          namespace           = "${OCI_NAMESPACE}"
+          key                 = "services/${svc}/${TF_ENV}/terraform.tfstate"
+          region              = "${OCI_REGION}"
+          auth                = "SecurityToken"
+          config_file_profile = "GITHUB_OIDC"
+          EOF
+
+            (
+              cd "services/${svc}/infra/terraform"
+              terraform init -input=false -backend-config="/tmp/${svc}-backend.hcl"
+
+              echo "## Layer 2: services/${svc}/infra/terraform (\`${{ steps.mode.outputs.action }}\`)" >> "$GITHUB_STEP_SUMMARY"
+
+              if [ "${{ steps.mode.outputs.action }}" = "apply" ]; then
+                terraform apply -input=false -auto-approve -no-color | tee "/tmp/${svc}.log"
+              elif [ "${{ steps.mode.outputs.action }}" = "drift" ]; then
+                terraform plan -input=false -detailed-exitcode -no-color | tee "/tmp/${svc}.log"
+              else
+                terraform plan -input=false -no-color | tee "/tmp/${svc}.log"
+              fi
+
+              echo '```text' >> "$GITHUB_STEP_SUMMARY"
+              tail -n 40 "/tmp/${svc}.log" >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+            )
+          done

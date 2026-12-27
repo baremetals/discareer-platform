@@ -2,7 +2,7 @@ name: CI - Terraform IaC
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "platform/terraform/**"
       - "services/*/infra/terraform/**"

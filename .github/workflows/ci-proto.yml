@@ -2,7 +2,7 @@ name: CI - Proto Contracts
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ["packages/proto/**"]
   pull_request:
     paths: ["packages/proto/**"]

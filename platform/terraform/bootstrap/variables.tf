@@ -20,3 +20,27 @@ variable "state_bucket_name" {
   default     = "discareer-platform-tfstate"
   description = "Private Object Storage bucket name for Terraform remote state"
 }
+
+variable "github_oidc_client_id" {
+  type        = string
+  default     = ""
+  description = "Client ID of the activated OCI Confidential Application for GitHub Actions OIDC (leave empty to skip)"
+}
+
+variable "github_actions_username" {
+  type        = string
+  default     = "github-actions-dev"
+  description = "OCI Identity Domain username impersonated by GitHub Actions"
+}
+
+variable "github_repo" {
+  type        = string
+  default     = "baremetals/discareer-platform"
+  description = "GitHub repository allowed to exchange OIDC tokens (owner/repo)"
+}
+
+variable "github_environment" {
+  type        = string
+  default     = "dev"
+  description = "GitHub Actions environment allowed in the OIDC sub claim"
+}

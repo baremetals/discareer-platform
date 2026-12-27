@@ -2,7 +2,7 @@ name: CI - Events Package
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "packages/events/**"
       - ".github/workflows/ci-events.yml"

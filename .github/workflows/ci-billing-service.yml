@@ -2,7 +2,7 @@ name: CI - billing-service
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "services/billing-service/**"
       - "packages/proto/**"

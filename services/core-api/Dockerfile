@@ -1,4 +1,6 @@
-FROM golang:alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:alpine AS builder
+ARG TARGETOS=linux
+ARG TARGETARCH=arm64
 ENV GOTOOLCHAIN=auto
 WORKDIR /workspace
 
@@ -12,7 +14,7 @@ RUN go mod download
 
 COPY services/core-api/cmd ./cmd
 COPY services/core-api/internal ./internal
-RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/core-api ./cmd/server
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w" -o /out/core-api ./cmd/server
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=builder /out/core-api /core-api

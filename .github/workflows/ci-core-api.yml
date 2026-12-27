@@ -2,7 +2,7 @@ name: CI - core-api
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "services/core-api/**"
       - "packages/proto/**"

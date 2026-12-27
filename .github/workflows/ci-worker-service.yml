@@ -2,7 +2,7 @@ name: CI - worker-service
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "services/worker-service/**"
       - "packages/events/**"
