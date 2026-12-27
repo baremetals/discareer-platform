@@ -25,13 +25,15 @@ resource "oci_identity_domains_identity_propagation_trust" "github_actions" {
 
   active                    = true
   allow_impersonation       = true
+  client_claim_name         = "aud"
+  client_claim_values       = [var.github_oidc_audience]
   subject_claim_name        = "sub"
   subject_mapping_attribute = "userName"
   subject_type              = "User"
   oauth_clients             = [var.github_oidc_client_id]
 
   impersonation_service_users {
-    rule  = "sub eq repo:${var.github_repo}:environment:${var.github_environment}"
+    rule  = "sub eq ${var.github_oidc_subject}"
     value = data.oci_identity_domains_users.github_bot[0].users[0].id
   }
 }

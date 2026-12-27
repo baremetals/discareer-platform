@@ -36,11 +36,23 @@ variable "github_actions_username" {
 variable "github_repo" {
   type        = string
   default     = "baremetals/discareer-platform"
-  description = "GitHub repository allowed to exchange OIDC tokens (owner/repo)"
+  description = "GitHub repository label for descriptions"
 }
 
 variable "github_environment" {
   type        = string
   default     = "dev"
-  description = "GitHub Actions environment allowed in the OIDC sub claim"
+  description = "GitHub Actions environment name"
+}
+
+variable "github_oidc_audience" {
+  type        = string
+  default     = "https://github.com/baremetals"
+  description = "Expected aud claim in the GitHub Actions OIDC JWT"
+}
+
+variable "github_oidc_subject" {
+  type        = string
+  default     = "repo:baremetals@34895032/discareer-platform@1506353967:environment:dev"
+  description = "Exact sub claim in the GitHub Actions OIDC JWT allowed to impersonate the OCI service user"
 }
