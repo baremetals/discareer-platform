@@ -4,10 +4,35 @@ data "oci_identity_domains" "default" {
   display_name   = "Default"
 }
 
-data "oci_identity_domains_users" "github_bot" {
-  count         = var.github_oidc_client_id != "" ? 1 : 0
-  idcs_endpoint = data.oci_identity_domains.default[0].domains[0].url
-  user_filter   = "userName eq \"${var.github_actions_username}\""
+# True OCI Service User (non-human, no interactive login, required by Identity Propagation Trust)
+resource "oci_identity_domains_user" "github_service_user" {
+  count = var.github_oidc_client_id != "" ? 1 : 0
+
+  idcs_endpoint  = data.oci_identity_domains.default[0].domains[0].url
+  user_name      = "github-actions-${var.github_environment}-svc"
+  display_name   = "GitHub Actions ${var.github_environment} Service User"
+  active         = true
+  attribute_sets = ["all"]
+
+  schemas = [
+    "urn:ietf:params:scim:schemas:core:2.0:User",
+    "urn:ietf:params:scim:schemas:oracle:idcs:extension:user:User",
+  ]
+
+  name {
+    given_name  = "GitHub"
+    family_name = "Actions"
+  }
+
+  emails {
+    type    = "work"
+    value   = "github-actions-${var.github_environment}-svc@discareer.co.uk"
+    primary = true
+  }
+
+  urnietfparamsscimschemasoracleidcsextensionuser_user {
+    service_user = true
+  }
 }
 
 # Workload Identity Federation: trusts GitHub Actions OIDC JWTs strictly for
@@ -35,7 +60,7 @@ resource "oci_identity_domains_identity_propagation_trust" "github_actions" {
 
   impersonation_service_users {
     rule  = "sub eq ${var.github_oidc_subject}"
-    value = data.oci_identity_domains_users.github_bot[0].users[0].id
-    ocid  = data.oci_identity_domains_users.github_bot[0].users[0].ocid
+    value = oci_identity_domains_user.github_service_user[0].id
+    ocid  = oci_identity_domains_user.github_service_user[0].ocid
   }
 }
