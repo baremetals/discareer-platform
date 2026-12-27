@@ -22,6 +22,7 @@ resource "oci_identity_domains_identity_propagation_trust" "github_actions" {
   issuer              = "https://token.actions.githubusercontent.com"
   public_key_endpoint = "https://token.actions.githubusercontent.com/.well-known/jwks"
   schemas             = ["urn:ietf:params:scim:schemas:oracle:idcs:IdentityPropagationTrust"]
+  attribute_sets      = ["all"]
 
   active                    = true
   allow_impersonation       = true
@@ -35,5 +36,6 @@ resource "oci_identity_domains_identity_propagation_trust" "github_actions" {
   impersonation_service_users {
     rule  = "sub eq ${var.github_oidc_subject}"
     value = data.oci_identity_domains_users.github_bot[0].users[0].id
+    ocid  = data.oci_identity_domains_users.github_bot[0].users[0].ocid
   }
 }
