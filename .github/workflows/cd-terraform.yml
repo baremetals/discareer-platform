@@ -72,10 +72,11 @@ jobs:
           mkdir -p "$HOME/.oci"
           chmod 700 "$HOME/.oci"
 
-          # 1. Generate ephemeral per-run RSA keypair (never stored anywhere)
+          # 1. Generate ephemeral per-run RSA keypair + MD5 fingerprint (never stored anywhere)
           openssl genrsa -out "$HOME/.oci/ephemeral.pem" 2048 2>/dev/null
           chmod 600 "$HOME/.oci/ephemeral.pem"
           PUBLIC_KEY=$(openssl rsa -in "$HOME/.oci/ephemeral.pem" -pubout 2>/dev/null | sed '1d;$d' | tr -d '\n')
+          FINGERPRINT=$(openssl rsa -pubout -outform DER -in "$HOME/.oci/ephemeral.pem" 2>/dev/null | openssl md5 -c | awk '{print $NF}')
 
           # 2. Fetch short-lived GitHub OIDC JWT
           GITHUB_JWT=$(curl -fsSL \
@@ -97,7 +98,6 @@ jobs:
           if [ -z "$UPST_TOKEN" ]; then
             echo "::error::OCI OIDC token exchange failed (check Identity Propagation Trust & Confidential App)"
             echo "$TOKEN_RESPONSE" | jq 'del(.token, .access_token)' || true
-            # Safe non-secret JWT claim inspection (iss, sub, aud only)
             echo "$GITHUB_JWT" | cut -d'.' -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq '{iss, sub, aud}' || true
             exit 1
           fi
@@ -110,6 +110,7 @@ jobs:
           [GITHUB_OIDC]
           tenancy=${OCI_TENANCY_OCID}
           region=${OCI_REGION}
+          fingerprint=${FINGERPRINT}
           key_file=${HOME}/.oci/ephemeral.pem
           security_token_file=${HOME}/.oci/upst_token
           EOF
