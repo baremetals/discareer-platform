@@ -1,0 +1,5 @@
+bucket   = "discareer-platform-tfstate"
+region   = "uk-london-1"
+endpoints = {
+  s3 = "https://<YOUR_OCI_NAMESPACE>.compat.objectstorage.uk-london-1.oraclecloud.com"
+}

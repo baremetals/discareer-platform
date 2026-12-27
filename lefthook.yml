@@ -60,3 +60,7 @@ pre-commit:
         kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
         kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
         kubectl kustomize services/worker-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+
+    tf-fmt:
+      glob: "**/*.tf"
+      run: terraform fmt -check -recursive

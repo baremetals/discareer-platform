@@ -1,0 +1,6 @@
+bucket = "discareer-platform-tfstate"
+key    = "services/worker-service/dev/terraform.tfstate"
+region = "uk-london-1"
+endpoints = {
+  s3 = "https://<YOUR_OCI_NAMESPACE>.compat.objectstorage.uk-london-1.oraclecloud.com"
+}

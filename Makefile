@@ -1,6 +1,6 @@
 CLUSTER_NAME := discareer-local
 
-.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing deploy-worker status test lint scan cluster-down
+.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing deploy-worker status test lint scan cluster-down tf-fmt tf-validate
 
 cluster-up:
 	kind create cluster --config local/kind-config.yaml
@@ -96,3 +96,18 @@ scan:
 
 cluster-down:
 	kind delete cluster --name $(CLUSTER_NAME)
+
+tf-fmt:
+	terraform fmt -recursive
+
+tf-validate:
+	terraform fmt -check -recursive
+	for dir in \
+		platform/terraform/bootstrap \
+		platform/terraform/environments/dev \
+		services/core-api/infra/terraform \
+		services/billing-service/infra/terraform \
+		services/worker-service/infra/terraform; do \
+		echo "=== Validating $$dir ==="; \
+		(cd "$$dir" && terraform init -backend=false -input=false >/dev/null && terraform validate); \
+	done

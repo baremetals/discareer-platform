@@ -23,6 +23,8 @@ platform/k8s/secrets/oci-cluster-secret-store.yaml
 *.tfvars
 *.tfvars.json
 !*.tfvars.example
+**/backend.hcl
+!**/backend.hcl.example
 override.tf
 override.tf.json
 *_override.tf
