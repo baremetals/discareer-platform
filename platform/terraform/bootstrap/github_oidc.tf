@@ -31,7 +31,7 @@ resource "oci_identity_domains_identity_propagation_trust" "github_actions" {
   oauth_clients             = [var.github_oidc_client_id]
 
   impersonation_service_users {
-    rule  = "sub eq 'repo:${var.github_repo}:environment:${var.github_environment}'"
+    rule  = "sub eq repo:${var.github_repo}:environment:${var.github_environment}"
     value = data.oci_identity_domains_users.github_bot[0].users[0].id
   }
 }
