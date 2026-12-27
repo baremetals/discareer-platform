@@ -25,3 +25,15 @@ output "vault_id" {
 output "master_key_id" {
   value = module.vault.master_key_id
 }
+
+output "k3s_public_ip" {
+  value = length(module.k3s_node) > 0 ? module.k3s_node[0].public_ip : ""
+}
+
+output "k3s_instance_id" {
+  value = length(module.k3s_node) > 0 ? module.k3s_node[0].instance_id : ""
+}
+
+output "k3s_availability_domain" {
+  value = length(module.k3s_node) > 0 ? module.k3s_node[0].availability_domain : ""
+}
