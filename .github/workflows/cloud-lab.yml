@@ -1,0 +1,146 @@
+name: CD - Cloud Kubernetes Lab (Manual Only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      cloud:
+        description: "Target ephemeral cloud lab"
+        required: true
+        default: "gke"
+        type: choice
+        options:
+          - gke
+      action:
+        description: "Action to execute"
+        required: true
+        default: "plan"
+        type: choice
+        options:
+          - plan
+          - apply
+          - bootstrap-argocd
+          - destroy
+
+permissions:
+  id-token: write # Keyless Cloud OIDC Workload Identity Federation
+  contents: read
+
+concurrency:
+  group: cloud-lab-${{ inputs.cloud }}
+  cancel-in-progress: false
+
+jobs:
+  gke-lab:
+    name: "GKE Lab (${{ inputs.action }})"
+    if: inputs.cloud == 'gke'
+    runs-on: ubuntu-latest
+    environment: cloud-labs
+
+    env:
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      GCP_TF_STATE_BUCKET: ${{ vars.GCP_TF_STATE_BUCKET }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Authenticate to GCP via Keyless OIDC (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Terraform Plan / Apply (GKE Standard)
+        if: inputs.action == 'plan' || inputs.action == 'apply'
+        working-directory: platform/terraform/labs/gke
+        run: |
+          set -euo pipefail
+          terraform init -input=false \
+            -backend-config="bucket=${GCP_TF_STATE_BUCKET}" \
+            -backend-config="prefix=labs/gke"
+
+          echo "## GKE Lab — \`${{ inputs.action }}\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.action }}" = "apply" ]; then
+            terraform apply -input=false -auto-approve -no-color | tee /tmp/gke.log
+          else
+            terraform plan -input=false -no-color | tee /tmp/gke.log
+          fi
+
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          tail -n 60 /tmp/gke.log >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch GKE credentials
+        if: inputs.action == 'bootstrap-argocd' || inputs.action == 'destroy'
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: discareer-gke-lab
+          location: europe-west2-a
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Install Envoy Gateway, ESO & ArgoCD GitOps on GKE
+        if: inputs.action == 'bootstrap-argocd'
+        run: |
+          set -euo pipefail
+
+          # 1. Envoy Gateway (default type: LoadBalancer -> auto-provisions Google Cloud LB)
+          helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm \
+            --version v1.3.0 \
+            -n envoy-gateway-system --create-namespace --wait
+          kubectl apply -f platform/k8s/gateway/cloud-gateway.yaml
+
+          # 2. External Secrets Operator
+          helm repo add external-secrets https://charts.external-secrets.io
+          helm repo update
+          helm upgrade --install external-secrets external-secrets/external-secrets \
+            -n external-secrets --create-namespace --wait
+
+          # 3. ArgoCD GitOps controller
+          helm repo add argo https://argoproj.github.io/argo-helm
+          helm repo update
+          helm upgrade --install argocd argo/argo-cd \
+            -n argocd --create-namespace --wait
+
+          kubectl apply -f platform/k8s/argocd/applications.yaml
+
+          # Wait briefly for Google Cloud Load Balancer external IP
+          LB_IP=""
+          for i in $(seq 1 24); do
+            LB_IP=$(kubectl get gateway discareer-gateway -n envoy-gateway-system -o jsonpath='{.status.addresses[0].value}' 2>/dev/null || true)
+            [ -n "$LB_IP" ] && break
+            sleep 5
+          done
+
+          echo "## GKE Lab Bootstrapped with Envoy Gateway + ArgoCD" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Envoy Gateway (Google Cloud LB IP):** \`${LB_IP:-pending — check kubectl get gateway -n envoy-gateway-system}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Connect locally:** \`gcloud container clusters get-credentials discareer-gke-lab --zone europe-west2-a --project ${TF_VAR_project_id}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **ArgoCD UI:** \`kubectl port-forward svc/argocd-server -n argocd 8443:443\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Safe Teardown — Delete K8s Gateways & LoadBalancers BEFORE Terraform Destroy
+        if: inputs.action == 'destroy'
+        run: |
+          set -euo pipefail
+          kubectl delete applications.argoproj.io --all -n argocd --ignore-not-found --timeout=60s || true
+          kubectl delete gateway --all -A --ignore-not-found --timeout=60s || true
+          kubectl delete svc -A --field-selector spec.type=LoadBalancer --ignore-not-found --timeout=60s || true
+          echo "Waiting 45s for Google Cloud Load Balancer forwarding rules to finish releasing..."
+          sleep 45
+
+      - name: Terraform Destroy (GKE Standard + VPC)
+        if: inputs.action == 'destroy'
+        working-directory: platform/terraform/labs/gke
+        run: |
+          set -euo pipefail
+          terraform init -input=false \
+            -backend-config="bucket=${GCP_TF_STATE_BUCKET}" \
+            -backend-config="prefix=labs/gke"
+          terraform destroy -input=false -auto-approve -no-color | tee /tmp/gke-destroy.log
+
+          echo "## GKE Lab Destroyed" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          tail -n 40 /tmp/gke-destroy.log >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
