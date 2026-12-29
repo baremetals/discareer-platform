@@ -69,23 +69,23 @@ jobs:
 
           PKGS="[]"
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.pkg_events }}" = "true" ]; then
-            PKGS=$(echo "$PKGS" | jq '. + ["events"]')
+            PKGS=$(echo "$PKGS" | jq -c '. + ["events"]')
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.pkg_observability }}" = "true" ]; then
-            PKGS=$(echo "$PKGS" | jq '. + ["observability"]')
+            PKGS=$(echo "$PKGS" | jq -c '. + ["observability"]')
           fi
           echo "packages=${PKGS}" >> "$GITHUB_OUTPUT"
           echo "has_packages=$(echo "$PKGS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
 
           SVCS="[]"
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_core_api }}" = "true" ]; then
-            SVCS=$(echo "$SVCS" | jq '. + ["core-api"]')
+            SVCS=$(echo "$SVCS" | jq -c '. + ["core-api"]')
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_billing_service }}" = "true" ]; then
-            SVCS=$(echo "$SVCS" | jq '. + ["billing-service"]')
+            SVCS=$(echo "$SVCS" | jq -c '. + ["billing-service"]')
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_worker_service }}" = "true" ]; then
-            SVCS=$(echo "$SVCS" | jq '. + ["worker-service"]')
+            SVCS=$(echo "$SVCS" | jq -c '. + ["worker-service"]')
           fi
           echo "services=${SVCS}" >> "$GITHUB_OUTPUT"
           echo "has_services=$(echo "$SVCS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
