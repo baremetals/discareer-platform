@@ -14,3 +14,11 @@ output "cluster_endpoint" {
 output "network_name" {
   value = google_compute_network.vpc.name
 }
+
+output "eso_service_account_email" {
+  value = google_service_account.eso_reader.email
+}
+
+output "secret_manager_secret_ids" {
+  value = sort(keys(google_secret_manager_secret.app))
+}

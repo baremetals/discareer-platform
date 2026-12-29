@@ -11,6 +11,9 @@ patches:
       kind: Deployment
       name: worker-service
     patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
       - op: add
         path: /spec/template/spec/containers/0/imagePullPolicy
         value: Always
@@ -27,3 +30,17 @@ patches:
             value: "noreply@dev.discareer.co.uk"
           - name: EMAIL_FROM_NAME
             value: "discareer"
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: worker-service-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+  - target:
+      kind: ExternalSecret
+      name: worker-service-external-secret
+    patch: |-
+      - op: replace
+        path: /spec/secretStoreRef/name
+        value: cloud-secret-store

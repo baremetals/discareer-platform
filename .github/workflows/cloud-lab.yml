@@ -49,8 +49,8 @@ jobs:
           terraform_version: 1.17.3
           terraform_wrapper: false
 
-      # --- DEPLOY PATH (default on push to dev) ---
-      - name: Provision GKE Standard Cluster (Terraform Apply)
+      - name: Provision GKE Cluster, Secret Manager & Workload Identity (Terraform Apply)
+        id: tf
         if: ${{ !inputs.destroy }}
         working-directory: platform/terraform/labs/gke
         run: |
@@ -59,6 +59,7 @@ jobs:
             -backend-config="bucket=${GCP_TF_STATE_BUCKET}" \
             -backend-config="prefix=labs/gke"
           terraform apply -input=false -auto-approve -no-color
+          echo "eso_sa=$(terraform output -raw eso_service_account_email)" >> "$GITHUB_OUTPUT"
 
       - name: Fetch GKE credentials
         uses: google-github-actions/get-gke-credentials@v2
@@ -67,23 +68,51 @@ jobs:
           location: europe-west2-a
           project_id: ${{ vars.GCP_PROJECT_ID }}
 
-      - name: Install Envoy Gateway (Cloud LB), ESO & ArgoCD
+      - name: Install Envoy Gateway (Cloud LB), ESO (Google Secret Manager) & ArgoCD
         if: ${{ !inputs.destroy }}
+        env:
+          ESO_SA_EMAIL: ${{ steps.tf.outputs.eso_sa }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
           set -euo pipefail
 
+          # 1. Envoy Gateway (default type: LoadBalancer -> Google Cloud LB)
           helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm \
             --version v1.3.0 \
             -n envoy-gateway-system --create-namespace --wait
           kubectl apply -f platform/k8s/gateway/cloud-gateway.yaml
 
+          # 2. External Secrets Operator bound to Google Secret Manager via Keyless GKE Workload Identity
           helm repo add external-secrets https://charts.external-secrets.io
           helm repo add argo https://argoproj.github.io/argo-helm
           helm repo update
 
           helm upgrade --install external-secrets external-secrets/external-secrets \
-            -n external-secrets --create-namespace --wait
+            -n external-secrets --create-namespace --wait \
+            --set "serviceAccount.annotations.iam\.gke\.io/gcp-service-account=${ESO_SA_EMAIL}"
 
+          kubectl rollout restart deployment/external-secrets -n external-secrets
+          kubectl rollout status deployment/external-secrets -n external-secrets --timeout=120s
+
+          cat <<EOF | kubectl apply -f -
+          apiVersion: external-secrets.io/v1
+          kind: ClusterSecretStore
+          metadata:
+            name: cloud-secret-store
+          spec:
+            provider:
+              gcpsm:
+                projectID: "${GCP_PROJECT_ID}"
+                auth:
+                  workloadIdentity:
+                    clusterLocation: europe-west2-a
+                    clusterName: discareer-gke-lab
+                    serviceAccountRef:
+                      name: external-secrets
+                      namespace: external-secrets
+          EOF
+
+          # 3. ArgoCD GitOps controller + Applications
           helm upgrade --install argocd argo/argo-cd \
             -n argocd --create-namespace --wait
           kubectl apply -f platform/k8s/argocd/applications.yaml
@@ -95,11 +124,19 @@ jobs:
             sleep 5
           done
 
-          echo "## GKE Cluster + ArgoCD Live!" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Google Cloud LB IP:** \`${LB_IP:-pending}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **ArgoCD UI:** \`kubectl port-forward svc/argocd-server -n argocd 8443:443\`" >> "$GITHUB_STEP_SUMMARY"
+          sleep 15
 
-      # --- DESTROY PATH (manual dispatch with destroy=true) ---
+          echo "## GKE Cluster + Google Secret Manager + ArgoCD Live!" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Google Cloud LB IP:** \`${LB_IP:-pending}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Test Envoy Auth Gate:** \`curl -i http://${LB_IP:-<LB_IP>}/api/subscription/status\` (expect \`401 Jwt is missing\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Cluster Status" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          kubectl get clustersecretstore >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
+          kubectl get externalsecret -n discareer >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
+          kubectl get pods -n discareer -o wide >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Delete Gateways & LoadBalancers before Terraform Destroy
         if: ${{ inputs.destroy }}
         run: |
@@ -109,7 +146,7 @@ jobs:
           kubectl delete svc -A --field-selector spec.type=LoadBalancer --ignore-not-found --timeout=60s || true
           sleep 45
 
-      - name: Destroy GKE Cluster + VPC (Terraform Destroy)
+      - name: Destroy GKE Cluster, VPC, Secret Manager & ESO IAM (Terraform Destroy)
         if: ${{ inputs.destroy }}
         working-directory: platform/terraform/labs/gke
         run: |

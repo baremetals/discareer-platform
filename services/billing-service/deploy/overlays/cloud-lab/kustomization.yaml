@@ -11,6 +11,23 @@ patches:
       kind: Deployment
       name: billing-service
     patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
       - op: add
         path: /spec/template/spec/containers/0/imagePullPolicy
         value: Always
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: billing-service-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+  - target:
+      kind: ExternalSecret
+      name: billing-service-external-secret
+    patch: |-
+      - op: replace
+        path: /spec/secretStoreRef/name
+        value: cloud-secret-store
