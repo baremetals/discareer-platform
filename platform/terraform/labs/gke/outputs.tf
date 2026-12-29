@@ -20,5 +20,5 @@ output "eso_service_account_email" {
 }
 
 output "secret_manager_secret_ids" {
-  value = sort(keys(google_secret_manager_secret.app))
+  value = sort(keys(data.google_secret_manager_secret.app))
 }

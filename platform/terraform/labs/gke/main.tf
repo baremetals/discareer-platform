@@ -1,7 +1,6 @@
 locals {
-  # Secret containers provisioned declaratively by Terraform (values added out-of-band
-  # as Secret Versions in GCP Secret Manager — never stored in Git or Terraform state).
-  # Fits 100% inside GCP Secret Manager Always Free tier (6 active secret versions/month).
+  # Existing Google Cloud Secret Manager secret IDs (referenced read-only via data source
+  # so destroying the ephemeral GKE cluster NEVER deletes your saved secret values).
   app_secret_ids = toset([
     "core-api-firebase-admin-json",
     "core-api-firebase-web-api-key",
@@ -35,8 +34,6 @@ resource "google_compute_subnetwork" "gke" {
   }
 }
 
-# Zonal GKE Standard cluster: $0 control plane via GCP's monthly credit;
-# exposes real Compute Engine worker VMs for hands-on cluster inspection.
 resource "google_container_cluster" "this" {
   name                = var.cluster_name
   location            = var.zone
@@ -92,19 +89,10 @@ resource "google_container_node_pool" "workers" {
   }
 }
 
-# Native Google Cloud Secret Manager containers (zero secret values in IaC/state)
-resource "google_secret_manager_secret" "app" {
+# Read-only reference to existing Google Secret Manager secrets (never destroyed!)
+data "google_secret_manager_secret" "app" {
   for_each  = local.app_secret_ids
   secret_id = each.value
-
-  replication {
-    auto {}
-  }
-
-  labels = {
-    project     = "discareer-platform"
-    environment = "cloud-lab"
-  }
 }
 
 # Keyless GKE Workload Identity for External Secrets Operator (ESO) -> Google Secret Manager
@@ -114,8 +102,8 @@ resource "google_service_account" "eso_reader" {
 }
 
 resource "google_secret_manager_secret_iam_member" "eso_accessor" {
-  for_each  = google_secret_manager_secret.app
-  secret_id = each.value.id
+  for_each  = data.google_secret_manager_secret.app
+  secret_id = each.value.secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.eso_reader.email}"
 }

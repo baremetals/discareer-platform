@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       destroy:
-        description: "Set true to tear down GKE cluster + Load Balancers"
+        description: "Set true to tear down GKE cluster + Load Balancers (preserves Secret Manager)"
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -27,13 +27,15 @@ concurrency:
 
 jobs:
   deploy-or-destroy-gke:
-    name: GKE Lab (${{ inputs.destroy && 'Destroy' || 'Deploy + ArgoCD' }})
+    name: GKE Lab (Teardown — Preserving Secret Manager)
     runs-on: ubuntu-latest
     environment: cloud-labs
 
     env:
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
       GCP_TF_STATE_BUCKET: ${{ vars.GCP_TF_STATE_BUCKET }}
+      # Flip to "false" whenever you want to spin GKE back up (your 6 secrets stay intact!)
+      GKE_DESTROY: "true"
 
     steps:
       - uses: actions/checkout@v6
@@ -49,9 +51,10 @@ jobs:
           terraform_version: 1.17.3
           terraform_wrapper: false
 
-      - name: Provision GKE Cluster, Secret Manager & Workload Identity (Terraform Apply)
+      # --- DEPLOY PATH (when GKE_DESTROY == "false") ---
+      - name: Provision GKE Cluster & Workload Identity (Terraform Apply)
         id: tf
-        if: ${{ !inputs.destroy }}
+        if: env.GKE_DESTROY != 'true'
         working-directory: platform/terraform/labs/gke
         run: |
           set -euo pipefail
@@ -63,26 +66,25 @@ jobs:
 
       - name: Fetch GKE credentials
         uses: google-github-actions/get-gke-credentials@v2
+        continue-on-error: true
         with:
           cluster_name: discareer-gke-lab
           location: europe-west2-a
           project_id: ${{ vars.GCP_PROJECT_ID }}
 
       - name: Install Envoy Gateway (Cloud LB), ESO (Google Secret Manager) & ArgoCD
-        if: ${{ !inputs.destroy }}
+        if: env.GKE_DESTROY != 'true'
         env:
           ESO_SA_EMAIL: ${{ steps.tf.outputs.eso_sa }}
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
           set -euo pipefail
 
-          # 1. Envoy Gateway (default type: LoadBalancer -> Google Cloud LB)
           helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm \
             --version v1.3.0 \
             -n envoy-gateway-system --create-namespace --wait
           kubectl apply -f platform/k8s/gateway/cloud-gateway.yaml
 
-          # 2. External Secrets Operator bound to Google Secret Manager via Keyless GKE Workload Identity
           helm repo add external-secrets https://charts.external-secrets.io
           helm repo add argo https://argoproj.github.io/argo-helm
           helm repo update
@@ -112,7 +114,6 @@ jobs:
                       namespace: external-secrets
           EOF
 
-          # 3. ArgoCD GitOps controller + Applications
           helm upgrade --install argocd argo/argo-cd \
             -n argocd --create-namespace --wait
           kubectl apply -f platform/k8s/argocd/applications.yaml
@@ -128,30 +129,46 @@ jobs:
 
           echo "## GKE Cluster + Google Secret Manager + ArgoCD Live!" >> "$GITHUB_STEP_SUMMARY"
           echo "- **Google Cloud LB IP:** \`${LB_IP:-pending}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- **Test Envoy Auth Gate:** \`curl -i http://${LB_IP:-<LB_IP>}/api/subscription/status\` (expect \`401 Jwt is missing\`)" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "### Cluster Status" >> "$GITHUB_STEP_SUMMARY"
           echo '```text' >> "$GITHUB_STEP_SUMMARY"
           kubectl get clustersecretstore >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
           kubectl get externalsecret -n discareer >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
           kubectl get pods -n discareer -o wide >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      # --- DESTROY PATH (preserves all 6 Google Secret Manager secrets!) ---
       - name: Delete Gateways & LoadBalancers before Terraform Destroy
-        if: ${{ inputs.destroy }}
+        if: env.GKE_DESTROY == 'true'
         run: |
           set -euo pipefail
           kubectl delete applications.argoproj.io --all -n argocd --ignore-not-found --timeout=60s || true
           kubectl delete gateway --all -A --ignore-not-found --timeout=60s || true
           kubectl delete svc -A --field-selector spec.type=LoadBalancer --ignore-not-found --timeout=60s || true
+          echo "Waiting 45s for Google Cloud Load Balancer forwarding rules to finish releasing..."
           sleep 45
 
-      - name: Destroy GKE Cluster, VPC, Secret Manager & ESO IAM (Terraform Destroy)
-        if: ${{ inputs.destroy }}
+      - name: Detach Secret Manager Secrets & Destroy GKE Cluster + VPC
+        if: env.GKE_DESTROY == 'true'
         working-directory: platform/terraform/labs/gke
         run: |
           set -euo pipefail
           terraform init -input=false \
             -backend-config="bucket=${GCP_TF_STATE_BUCKET}" \
             -backend-config="prefix=labs/gke"
-          terraform destroy -input=false -auto-approve -no-color
+
+          # Detach the 6 Secret Manager secrets from state so terraform destroy NEVER deletes them
+          for secret_id in \
+            core-api-firebase-admin-json \
+            core-api-firebase-web-api-key \
+            core-api-redis-url \
+            core-api-database-url \
+            billing-service-database-url \
+            worker-service-brevo-api-key; do
+            terraform state rm "google_secret_manager_secret.app[\"${secret_id}\"]" 2>/dev/null || true
+          done
+
+          terraform destroy -input=false -auto-approve -no-color | tee /tmp/gke-destroy.log
+
+          echo "## GKE Lab Destroyed (6 Google Secret Manager Secrets Preserved!)" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          tail -n 40 /tmp/gke-destroy.log >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
