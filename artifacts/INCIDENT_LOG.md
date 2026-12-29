@@ -1,0 +1,89 @@
+# `discareer-platform` — Incident & Back-Propagation Log
+
+> **Canonical Path in Target Repo:** `~/Desktop/learn/discareer-platform/artifacts/INCIDENT_LOG.md`  
+> **Iron Rule #7 (Always Back-Propagate):** Every failure, misconfiguration, or appraisal catch MUST be recorded here **and** converted into a permanent guardrail (test, hook, validator, or rule) so no future agent repeats it.
+
+---
+
+## Entry Template (Copy for Every New Incident)
+
+```markdown
+### INC-NNN — <Short Title> (YYYY-MM-DD)
+- **Feature / Area:** `<service or platform layer>`
+- **Blast Radius:** `LOW | MEDIUM | HIGH`
+- **Symptom:** What failed (exact error / observed behavior).
+- **Root Cause:** Why it actually happened.
+- **Fix Applied:** Exact change that resolved it.
+- **Back-Propagated Guardrail:** What automated check, test, validation, or rule now prevents recurrence.
+```
+
+---
+
+## Seeded Historical Incidents (Phases 0 – 4B)
+
+### INC-001 — Envoy Gateway `Connection reset by peer` on `kind` NodePort (2026-12-24)
+
+- **Feature / Area:** `platform/k8s/gateway/local-gateway.yaml`
+- **Blast Radius:** `MEDIUM`
+- **Symptom:** `curl http://localhost:8080/...` returned `Connection reset by peer`.
+- **Root Cause:** (1) `EnvoyProxy` patch declared port `443` while `Gateway` only exposed listener `80`; (2) Envoy defaulted to `externalTrafficPolicy: Local`, dropping packets landing on `control-plane` when the Envoy pod ran on `worker2`.
+- **Fix Applied:** Matched `EnvoyProxy` service ports strictly to `Gateway` listeners and set `externalTrafficPolicy: Cluster`.
+- **Back-Propagated Guardrail:** Locked in `platform/k8s/gateway/local-gateway.yaml` and validated by `kubeconform`.
+
+### INC-002 — Distroless `CreateContainerConfigError` with `runAsNonRoot: true` (2026-12-25)
+
+- **Feature / Area:** All Go service K8s `Deployment`s
+- **Blast Radius:** `MEDIUM`
+- **Symptom:** Pods stuck in `CreateContainerConfigError` on rollout.
+- **Root Cause:** `distroless/static-debian12:nonroot` specifies string `USER nonroot:nonroot`; Kubernetes `runAsNonRoot: true` requires a numeric UID/GID (`65532`) to verify non-root statically.
+- **Fix Applied:** Set explicit numeric `runAsUser: 65532` and `runAsGroup: 65532` in pod and container `securityContext`.
+- **Back-Propagated Guardrail:** Codified in `AGENTS.md` Rule #5 and enforced by Checkov (`CKV_K8S_29`) in `security.yml`.
+
+### INC-003 — `ProviderLogin` Account Takeover & Missing IDOR / OTP Replay Guards (2026-12-26)
+
+- **Feature / Area:** `services/core-api` auth & user handlers
+- **Blast Radius:** `HIGH`
+- **Symptom:** Appraisal caught that `/provider` trusted client-supplied email/provider fields, `/api/users/{id}` lacked ownership enforcement, and OTP redemption risked concurrent replay.
+- **Root Cause:** Initial walking skeleton skipped cryptographic claim verification and atomic Redis checks.
+- **Fix Applied:** Verified Firebase JWT claims (`VerifiedIdentity{UID, Email, EmailVerified, Provider}`) and blocked overwriting an existing `FirebaseID`; added `401`/`403` IDOR checks + `/api/users/me`; implemented atomic Redis Lua `VerifyAndConsumeOTP` with 5-attempt lockout.
+- **Back-Propagated Guardrail:** Added `TestVerifyLoginOTP_ConcurrentReplayOnlySucceedsOnce` (10 goroutines under `-race`), `TestVerifyLoginOTP_LockoutAfterMaxAttempts`, and `TestUserHandler_IDORProtectionAndMe`. Mandatory security checklist in `artifacts/appraisals/_TEMPLATE.md`.
+
+### INC-004 — Supply-Chain & CVE Issues (`trivy-action@0.30.0` removed, `golang.org/x/net` CVEs) (2026-12-26)
+
+- **Feature / Area:** `.github/workflows/` & Go modules
+- **Blast Radius:** `HIGH`
+- **Symptom:** `aquasecurity/trivy-action@0.30.0` not found (removed after CVE-2026-33634); Trivy flagged 2 HIGH CVEs in `golang.org/x/net@v0.60.0`.
+- **Fix Applied:** Upgraded action to `aquasecurity/trivy-action@v0.36.0` and upgraded `golang.org/x/net@v0.64.0` across all modules.
+- **Back-Propagated Guardrail:** Trivy `exit-code: "1"` (`CRITICAL,HIGH`, `ignore-unfixed: true`) enforced in `_go-service.yml`, `cd-images.yml`, and `make scan`.
+
+### INC-005 — OTel Probe Flooding, Expired Shutdown Context & Hardcoded `WithInsecure()` (2026-12-26)
+
+- **Feature / Area:** `packages/observability/` & `cmd/server/main.go`
+- **Blast Radius:** `MEDIUM`
+- **Symptom:** Appraisal caught `/livez`/`/readyz` polluting Tempo/Prometheus, `shutdownOtel` reusing an already-expired shutdown context, and hardcoded plaintext OTLP breaking prod TLS.
+- **Fix Applied:** Added `otelhttp.WithFilter` dropping `/livez`/`/readyz`, route-normalized span names, `statusRecorder.Unwrap()`, `OTEL_EXPORTER_OTLP_INSECURE=true` env gate, and fresh `3s` background context for `shutdownOtel`.
+- **Back-Propagated Guardrail:** Added `packages/observability/http_middleware_test.go` running in `make test` and `_go-package.yml`.
+
+### INC-006 — OCI Default Security List Left TCP 22 (SSH) Open & Always Free Limits (2026-12-27)
+
+- **Feature / Area:** `platform/terraform/`
+- **Blast Radius:** `HIGH`
+- **Symptom:** (1) OCI subnets automatically attached the VCN Default Security List allowing `0.0.0.0/0 -> TCP 22` (additive with NSGs); (2) Always Free blocks second KMS Vault, blocks OCIR (`403-FREE_TIER_NOT_SUPPORTED`), caps un-upgraded London `A1.Flex` to 2 OCPU / 12 GB, and London Free Tier A1 capacity was exhausted across AD-1/2/3.
+- **Fix Applied:** Added `oci_core_default_security_list.lockdown` (empty ingress), brownfield `existing_vault_id` data source, `enable_ocir = false` (using free GHCR), `prevent_destroy = true` on state bucket, and `ENABLE_K3S_NODE = false` (staying on local `kind` until post-parity).
+- **Back-Propagated Guardrail:** Terraform `validation` cost guardrails, `oci_core_default_security_list` in `modules/network`, and Checkov Terraform scan in `terraform.yml`.
+
+### INC-007 — OCI OIDC Token Exchange (`sub` Immutable IDs, `service_user`, `fingerprint`) (2026-12-27)
+
+- **Feature / Area:** `platform/terraform/bootstrap/github_oidc.tf` & `.github/actions/oci-oidc-auth/`
+- **Blast Radius:** `HIGH`
+- **Symptom:** OCI rejected GitHub OIDC JWT with `unauthorized_client` (due to literal placeholder in `terraform.tfvars`, quoted `rule` string, immutable GitHub IDs `@34895032`/`@1506353967` in `sub`, missing `client_claim_name = "aud"`, and standard user instead of `service_user = true`), followed by `did not find a proper configuration for keyFingerprint`.
+- **Fix Applied:** Provisioned true `oci_identity_domains_user` (`service_user = true`), exact unquoted `sub` rule + `client_claim_name = "aud"`, and computed ephemeral RSA MD5 `fingerprint` into `[GITHUB_OIDC]` profile.
+- **Back-Propagated Guardrail:** Encapsulated into reusable `.github/actions/oci-oidc-auth/action.yml` with safe non-secret `{iss, sub, aud}` diagnostics on failure.
+
+### INC-008 — `gofmt` Drift & Workflow Anti-Patterns Caught in Pre-Refactor Appraisal (2026-12-27)
+
+- **Feature / Area:** `.github/workflows/` & Go formatting
+- **Blast Radius:** `LOW`
+- **Symptom:** Copy-pasted Go files failed `gofmt` in CI; appraisal caught `buf breaking` HTTPS clone, `fetch-depth: 2` breaking multi-commit `dorny/paths-filter`, and `terraform-${{ github.ref_name }}` causing PR/push state-lock races.
+- **Fix Applied:** Ran `gofmt -w packages/ services/`; switched `buf breaking` to local `.git` ref, `fetch-depth: 0`, and `terraform-${{ github.base_ref || github.ref_name }}`.
+- **Back-Propagated Guardrail:** Enforced in `001-github-workflows-refactor` (`ci.yml`, `cd-images.yml`, `terraform.yml`, `security.yml`).

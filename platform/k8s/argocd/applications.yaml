@@ -1,0 +1,104 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: discareer-platform-security
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/baremetals/discareer-platform.git
+    targetRevision: dev
+    path: platform/k8s/security
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: discareer
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: discareer-platform-messaging
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/baremetals/discareer-platform.git
+    targetRevision: dev
+    path: platform/k8s/messaging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: messaging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: discareer-core-api
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/baremetals/discareer-platform.git
+    targetRevision: dev
+    path: services/core-api/deploy/overlays/cloud-lab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: discareer
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: discareer-billing-service
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/baremetals/discareer-platform.git
+    targetRevision: dev
+    path: services/billing-service/deploy/overlays/cloud-lab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: discareer
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: discareer-worker-service
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/baremetals/discareer-platform.git
+    targetRevision: dev
+    path: services/worker-service/deploy/overlays/cloud-lab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: discareer
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
