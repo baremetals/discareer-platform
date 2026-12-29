@@ -20,7 +20,14 @@ type UserRepo struct {
 
 func NewUserRepo(ctx context.Context, rawURL string) (*UserRepo, error) {
 	connStr := normalizePostgresURL(rawURL)
-	pool, err := pgxpool.New(ctx, connStr)
+	cfg, err := pgxpool.ParseConfig(connStr)
+	if err != nil {
+		return nil, fmt.Errorf("parse pgx pool config: %w", err)
+	}
+	// Disable named prepared-statement caching for PgBouncer / Supabase / Neon transaction poolers.
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create pgx pool: %w", err)
 	}
