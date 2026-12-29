@@ -4,14 +4,18 @@ on:
   pull_request:
     branches: [main, dev]
     paths:
-      - "platform/terraform/**"
+      - "platform/terraform/bootstrap/**"
+      - "platform/terraform/modules/**"
+      - "platform/terraform/environments/**"
       - "services/*/infra/terraform/**"
       - ".github/workflows/terraform.yml"
       - ".github/actions/oci-oidc-auth/**"
   push:
     branches: [main, dev]
     paths:
-      - "platform/terraform/**"
+      - "platform/terraform/bootstrap/**"
+      - "platform/terraform/modules/**"
+      - "platform/terraform/environments/**"
       - "services/*/infra/terraform/**"
       - ".github/workflows/terraform.yml"
       - ".github/actions/oci-oidc-auth/**"
