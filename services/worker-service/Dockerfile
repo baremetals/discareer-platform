@@ -1,6 +1,6 @@
 FROM --platform=$BUILDPLATFORM golang:alpine AS builder
-ARG TARGETOS=linux
-ARG TARGETARCH=arm64
+ARG TARGETOS
+ARG TARGETARCH
 ENV GOTOOLCHAIN=auto
 WORKDIR /workspace
 
