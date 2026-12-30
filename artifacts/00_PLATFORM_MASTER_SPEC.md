@@ -63,8 +63,8 @@ Any agent implementing a new feature or service **must** conform to every invari
 
 ### 3.1 Language & Runtime Boundaries
 
-- **Go:** Default for all domain, CRUD, event, and gateway-facing services (`core-api`, `billing-service`, `worker-service`, `opportunities-service`, `assessment-service`, `content-service`, etc.).
-- **Python (FastAPI):** Strictly reserved for `ai-service` (Gemini SDK / AI/ML workloads), consuming Go services via `buf`-generated Python gRPC stubs in `packages/proto/gen/python/`.
+- **Go:** Default for **all** platform and domain services — including `services/ai-gateway` (`google.golang.org/genai`, ADR 005) and `packages/aiclient` — as well as `core-api`, `billing-service`, `worker-service`, `chat-service`, `opportunities-service`, `assessment-service`, `content-service`, etc.
+- **Python (FastAPI):** Strictly reserved ONLY for a future module where Python's native ML/data ecosystem genuinely outperforms Go, consuming Go services via `buf`-generated Python gRPC stubs in `packages/proto/gen/python/`.
 
 ### 3.2 Strict Hexagonal Architecture (Ports & Adapters)
 
@@ -133,7 +133,8 @@ Source of truth for existing behavior: `/Users/baremetals/Desktop/projects/disca
 | 9 | `opportunities` | `opportunities-service` | Go | ⬜ **Planned** | Job/opportunity catalog, search, filtering, feed |
 | 10 | `job_application` | `opportunities-service` | Go | ⬜ **Planned** | Applications lifecycle, status tracking, async events |
 | 11 | `bookmark` | `opportunities-service` | Go | ⬜ **Planned** | Saved/bookmarked opportunities per user |
-| 12 | `ai` | `ai-service` | **Python (FastAPI)** | ⬜ **Planned** | Gemini Consult AI (`google-genai`), consumes `core-api` & `billing-service` over gRPC (`packages/proto/gen/python`) with Python↔Go OTel tracing |
+| 12a | `ai` (Platform Engine) | `ai-gateway` + `packages/aiclient` | Go | ✅ **Done (`003A` + `003B`)** | Centralized Gemini Developer API gateway (`discareer.ai.v1`, `GenerateText`, `GenerateStructured`, bidi `StreamChat` w/ parallel `ToolCallBatch` + Hexagonal `ThoughtSignature`, durable RabbitMQ `ai.jobs`/`ai.jobs.retry`/`ai.jobs.dlq` w/ 2-phase Redis idempotency, OTel LLM metrics) |
+| 12b | `ai` (Chat & Autofill) | `chat-service` | Go | ⬜ **Planned** | Decoupled product service owning `conversations`/`messages`, modes, SSE HTTP & tools — consumes `packages/aiclient` |
 | 13 | `videos` | `content-service` | Go | ⬜ **Planned** | Video catalog, playback metadata, feeds |
 | 14 | `resources` | `content-service` | Go | ⬜ **Planned** | Career guides, learning resources |
 | 15 | `cms` | `content-service` | Go | ⬜ **Planned** | Static/dynamic CMS content blocks |

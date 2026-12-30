@@ -1,6 +1,6 @@
 CLUSTER_NAME := discareer-local
 
-.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing deploy-worker status test lint scan cluster-down tf-fmt tf-validate
+.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing deploy-worker deploy-ai-gateway status test lint scan cluster-down tf-fmt tf-validate
 
 cluster-up:
 	kind create cluster --config local/kind-config.yaml
@@ -60,6 +60,14 @@ deploy-worker:
 	kubectl rollout restart deployment/worker-service -n discareer
 	kubectl rollout status deployment/worker-service -n discareer
 
+deploy-ai-gateway:
+	docker build -f services/ai-gateway/Dockerfile -t discareer/ai-gateway:local .
+	kind load docker-image discareer/ai-gateway:local --name $(CLUSTER_NAME)
+	kubectl apply -f platform/k8s/security/network-policies.yaml
+	kubectl apply -k services/ai-gateway/deploy/overlays/local
+	kubectl rollout restart deployment/ai-gateway -n discareer
+	kubectl rollout status deployment/ai-gateway -n discareer
+
 status:
 	kubectl get nodes -o wide
 	kubectl get pods -A
@@ -68,17 +76,21 @@ test:
 	cd packages/proto && buf lint
 	cd packages/events && go test -v -race ./...
 	cd packages/observability && go test -v -race ./...
+	cd packages/aiclient && go test -v -race ./...
 	cd services/core-api && go test -v -race ./...
 	cd services/billing-service && go test -v -race ./...
 	cd services/worker-service && go test -v -race ./...
+	cd services/ai-gateway && go test -v -race ./...
 
 lint:
 	cd packages/proto && buf lint
 	cd packages/events && go vet ./...
 	cd packages/observability && go vet ./...
+	cd packages/aiclient && go vet ./...
 	cd services/core-api && go vet ./...
 	cd services/billing-service && go vet ./...
 	cd services/worker-service && go vet ./...
+	cd services/ai-gateway && go vet ./...
 	kubeconform -strict -summary -ignore-missing-schemas \
 		platform/k8s/gateway/ \
 		platform/k8s/security/ \
@@ -87,12 +99,14 @@ lint:
 	kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 	kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 	kubectl kustomize services/worker-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+	kubectl kustomize services/ai-gateway/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 
 scan:
 	gitleaks detect --source . --redact --verbose
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed discareer/core-api:local
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed discareer/billing-service:local
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed discareer/worker-service:local
+	trivy image --severity CRITICAL,HIGH --ignore-unfixed discareer/ai-gateway:local
 
 cluster-down:
 	kind delete cluster --name $(CLUSTER_NAME)
@@ -107,7 +121,8 @@ tf-validate:
 		platform/terraform/environments/dev \
 		services/core-api/infra/terraform \
 		services/billing-service/infra/terraform \
-		services/worker-service/infra/terraform; do \
+		services/worker-service/infra/terraform \
+		services/ai-gateway/infra/terraform; do \
 		echo "=== Validating $$dir ==="; \
 		(cd "$$dir" && terraform init -backend=false -input=false >/dev/null && terraform validate); \
 	done

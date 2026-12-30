@@ -1,0 +1,40 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: discareer/ai-gateway
+    newName: ghcr.io/baremetals/discareer-ai-gateway
+    newTag: dev
+patches:
+  - target:
+      kind: Deployment
+      name: ai-gateway
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Always
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: RABBITMQ_URL
+            value: "amqp://discareer:discareer@rabbitmq.messaging.svc.cluster.local:5672/"
+          - name: AI_WORKER_PREFETCH
+            value: "2"
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: ai-gateway-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+  - target:
+      kind: ExternalSecret
+      name: ai-gateway-external-secret
+    patch: |-
+      - op: replace
+        path: /spec/secretStoreRef/name
+        value: cloud-secret-store

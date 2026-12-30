@@ -24,6 +24,14 @@ pre-commit:
         go vet ./...
         go test -race ./...
 
+    aiclient-go:
+      glob: "packages/aiclient/**/*.go"
+      run: |
+        cd packages/aiclient
+        test -z "$(gofmt -l .)" || (echo "Run gofmt -w ." && gofmt -l . && exit 1)
+        go vet ./...
+        go test -race ./...
+
     core-api-go:
       glob: "services/core-api/**/*.go"
       run: |
@@ -48,6 +56,14 @@ pre-commit:
         go vet ./...
         go test -race ./...
 
+    ai-gateway-go:
+      glob: "services/ai-gateway/**/*.go"
+      run: |
+        cd services/ai-gateway
+        test -z "$(gofmt -l .)" || (echo "Run gofmt -w ." && gofmt -l . && exit 1)
+        go vet ./...
+        go test -race ./...
+
     k8s-validate:
       glob: "{platform/k8s,services/*/deploy}/**/*.yaml"
       exclude: ".*\\.example\\.yaml$"
@@ -60,6 +76,7 @@ pre-commit:
         kubectl kustomize services/core-api/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
         kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
         kubectl kustomize services/worker-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+        kubectl kustomize services/ai-gateway/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 
     tf-fmt:
       glob: "**/*.tf"

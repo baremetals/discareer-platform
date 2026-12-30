@@ -1,0 +1,163 @@
+syntax = "proto3";
+
+package discareer.ai.v1;
+
+enum ModelTier {
+  MODEL_TIER_UNSPECIFIED = 0;
+  MODEL_TIER_FAST = 1;
+  MODEL_TIER_BALANCED = 2;
+  MODEL_TIER_REASONING = 3;
+}
+
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  PRIORITY_INTERACTIVE = 1;
+  PRIORITY_BACKGROUND = 2;
+}
+
+enum ChatRole {
+  CHAT_ROLE_UNSPECIFIED = 0;
+  CHAT_ROLE_USER = 1;
+  CHAT_ROLE_MODEL = 2;
+}
+
+message CallerMetadata {
+  string caller_service = 1;
+  string task_name = 2;
+  string user_id = 3;
+  Priority priority = 4;
+}
+
+message Attachment {
+  bytes data = 1;
+  string mime_type = 2;
+}
+
+message UsageMetadata {
+  int32 input_tokens = 1;
+  int32 output_tokens = 2;
+  int32 total_tokens = 3;
+  int64 latency_ms = 4;
+}
+
+message GenerateTextRequest {
+  CallerMetadata meta = 1;
+  ModelTier tier = 2;
+  string system_instruction = 3;
+  string user_prompt = 4;
+  repeated Attachment attachments = 5;
+  optional float temperature = 6;
+  optional int32 max_output_tokens = 7;
+}
+
+message GenerateTextResponse {
+  string text = 1;
+  UsageMetadata usage = 2;
+  string model_used = 3;
+  string finish_reason = 4;
+  bool used_fallback = 5;
+}
+
+message GenerateStructuredRequest {
+  CallerMetadata meta = 1;
+  ModelTier tier = 2;
+  string system_instruction = 3;
+  string user_prompt = 4;
+  repeated Attachment attachments = 5;
+  string json_schema = 6;
+  optional float temperature = 7;
+  optional int32 max_output_tokens = 8;
+}
+
+message GenerateStructuredResponse {
+  string json_payload = 1;
+  UsageMetadata usage = 2;
+  string model_used = 3;
+  string finish_reason = 4;
+  bool used_fallback = 5;
+  bool repaired = 6;
+}
+
+message ChatMessage {
+  ChatRole role = 1;
+  string content = 2;
+}
+
+message ToolDeclaration {
+  string name = 1;
+  string description = 2;
+  string parameters_json_schema = 3;
+}
+
+message ChatStart {
+  CallerMetadata meta = 1;
+  ModelTier tier = 2;
+  string system_instruction = 3;
+  repeated ChatMessage history = 4;
+  string user_message = 5;
+  repeated ToolDeclaration tools = 6;
+  optional float temperature = 7;
+  optional int32 max_output_tokens = 8;
+  int32 max_tool_iterations = 9;
+}
+
+message ToolCallResult {
+  string call_id = 1;
+  string tool_name = 2;
+  string result_json = 3;
+  bool is_error = 4;
+}
+
+message ToolResultBatch {
+  repeated ToolCallResult results = 1;
+}
+
+message StreamChatRequest {
+  oneof payload {
+    ChatStart start = 1;
+    ToolResultBatch tool_result_batch = 2;
+  }
+}
+
+message StatusEvent {
+  string stage = 1;
+  repeated string tool_names = 2;
+}
+
+message TextDelta {
+  string text = 1;
+}
+
+message ToolCallRequest {
+  string call_id = 1;
+  string tool_name = 2;
+  string arguments_json = 3;
+}
+
+message ToolCallBatch {
+  repeated ToolCallRequest calls = 1;
+}
+
+message DoneEvent {
+  string full_text = 1;
+  UsageMetadata usage = 2;
+  string model_used = 3;
+  string finish_reason = 4;
+  repeated string executed_tools = 5;
+  bool used_fallback = 6;
+}
+
+message StreamChatResponse {
+  oneof event {
+    StatusEvent status = 1;
+    TextDelta delta = 2;
+    ToolCallBatch tool_call_batch = 3;
+    DoneEvent done = 4;
+  }
+}
+
+service AIGatewayService {
+  rpc GenerateText(GenerateTextRequest) returns (GenerateTextResponse);
+  rpc GenerateStructured(GenerateStructuredRequest) returns (GenerateStructuredResponse);
+  rpc StreamChat(stream StreamChatRequest) returns (stream StreamChatResponse);
+}

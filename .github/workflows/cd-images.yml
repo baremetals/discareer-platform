@@ -44,6 +44,12 @@ jobs:
               - 'services/worker-service/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+            ai_gateway:
+              - 'services/ai-gateway/**'
+              - 'packages/proto/**'
+              - 'packages/events/**'
+              - 'packages/observability/**'
+              - 'packages/aiclient/**'
 
       - name: Build publish matrix
         id: matrix
@@ -62,6 +68,9 @@ jobs:
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.worker_service }}" = "true" ]; then
             SVCS=$(echo "$SVCS" | jq -c '. + ["worker-service"]')
+          fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.ai_gateway }}" = "true" ]; then
+            SVCS=$(echo "$SVCS" | jq -c '. + ["ai-gateway"]')
           fi
           echo "services=${SVCS}" >> "$GITHUB_OUTPUT"
           echo "has_services=$(echo "$SVCS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
