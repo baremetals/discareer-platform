@@ -11,6 +11,7 @@ import (
 	httpadapter "discareer.co.uk/billing-service/internal/adapters/http"
 	"discareer.co.uk/billing-service/internal/application"
 	"discareer.co.uk/billing-service/internal/domain"
+	"discareer.co.uk/testkit"
 )
 
 type stubUserClient struct {
@@ -63,4 +64,41 @@ func TestBillingHandler_ErrorMapping(t *testing.T) {
 	if rec2.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500 on DB error, got %d", rec2.Code)
 	}
+}
+
+func TestBillingHandler_StatusGoldenContract(t *testing.T) {
+	mux := http.NewServeMux()
+	svc := application.NewBillingService(
+		stubSubRepo{sub: &domain.Subscription{
+			ID:        "101",
+			UserID:    42,
+			Plan:      "pro_annual",
+			Provider:  "STRIPE",
+			Status:    "ACTIVE",
+			ExpiresAt: "2027-01-30T00:00:00Z",
+		}},
+		stubUserClient{user: &domain.UserRef{
+			ID:                 42,
+			FirebaseID:         "fb_ada",
+			Email:              "ada@discareer.co.uk",
+			SubscriptionStatus: "PRO",
+		}},
+	)
+	httpadapter.NewBillingHandler(svc, nil).RegisterRoutes(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/subscription/status", nil)
+	req.Header.Set("X-User-Firebase-UID", "fb_ada")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", rec.Code)
+	}
+
+	testkit.AssertJSONContract(
+		t,
+		rec.Body.Bytes(),
+		"testdata/subscription_status.golden.json",
+		testkit.MaskString("servedByPod"),
+		testkit.MaskNumber("latencyMs"),
+	)
 }

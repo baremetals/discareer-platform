@@ -24,10 +24,10 @@
 ## Mandatory Audit Checklist
 
 - [ ] **Parity Fidelity:** Routes, HTTP status codes, JSON field names, and edge cases match `discareer-server` (no breaking mobile/web client changes).
-- [ ] **Hexagonal Purity:** Zero infra imports (`net/http`, `pgx`, `redis`, `amqp`, `grpc`, `firebase`) inside `internal/domain/` or `internal/application/`.
+- [ ] **Hexagonal Purity:** `./scripts/check-hexagonal.sh` passes — zero infra (`net/http`, `pgx`, `redis`, `amqp`, `grpc`, `firebase`, `genai`, `testcontainers`) or `internal/adapters` imports inside `internal/domain/`, `internal/ports/`, or `internal/application/`.
 - [ ] **Security & IDOR:** Edge JWT vs. public route split cleanly; ownership enforced from Envoy `X-User-Firebase-UID`; no account enumeration; no unvalidated client claims; no secrets in code/logs.
 - [ ] **Concurrency & Reliability:** Atomic Redis/DB operations where needed; explicit timeouts/deadlines (`2s` gRPC, `1–2s` `/readyz` pings, Upstash quota respected); graceful drain on shutdown.
-- [ ] **Test Quality (No Gamed Tests):** Tests exercise real error paths, race conditions (`-race`), and IDOR rejections — not trivial happy-path mocks.
+- [ ] **Test Quality & ADR 006 Compliance (No Gamed Tests):** 100% pure Go `testing` stdlib (no `testify`); exercises real error paths, `-race` concurrency, and IDOR rejections; real-infra `//go:build integration` tests via `packages/testkit` (including `INC-010` `pg_prepared_statements == 0` for Postgres repos); golden JSON contract tests (`testkit.AssertJSONContract`) for REST handlers; 0 bytes of `testcontainers` in production binaries (`go version -m`).
 - [ ] **K8s & IaC Hygiene:** `automountServiceAccountToken: false`, `seccompProfile: RuntimeDefault`, non-root `65532`, `readOnlyRootFilesystem: true`, `0 CRITICAL/HIGH` Trivy CVEs, `£0` Always Free compliance.
 - [ ] **Incident Log Compliance:** Verified none of `INC-001` through latest are reintroduced.
 

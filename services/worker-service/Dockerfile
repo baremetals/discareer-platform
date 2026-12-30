@@ -6,6 +6,7 @@ WORKDIR /workspace
 
 COPY packages/events ./packages/events
 COPY packages/observability ./packages/observability
+COPY packages/testkit/go.mod packages/testkit/go.sum ./packages/testkit/
 COPY services/worker-service/go.mod services/worker-service/go.sum ./services/worker-service/
 
 WORKDIR /workspace/services/worker-service

@@ -7,6 +7,7 @@ import (
 
 	httpadapter "discareer.co.uk/core-api/internal/adapters/http"
 	"discareer.co.uk/core-api/internal/adapters/memory"
+	"discareer.co.uk/testkit"
 )
 
 func TestUserHandler_IDORProtectionAndMe(t *testing.T) {
@@ -47,4 +48,19 @@ func TestUserHandler_IDORProtectionAndMe(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for /me, got %d", rec.Code)
 	}
+}
+
+func TestUserHandler_MeGoldenContract(t *testing.T) {
+	mux := http.NewServeMux()
+	httpadapter.NewUserHandler(memory.NewUserRepo()).RegisterRoutes(mux)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/users/me", nil)
+	req.Header.Set("X-User-Firebase-UID", "fb_uid_1")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", rec.Code)
+	}
+
+	testkit.AssertJSONContract(t, rec.Body.Bytes(), "testdata/user_me.golden.json", testkit.MaskString("servedByPod"))
 }

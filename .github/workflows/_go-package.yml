@@ -7,6 +7,11 @@ on:
         description: "Package directory name under packages/"
         required: true
         type: string
+      run_integration:
+        description: "Run //go:build integration tests using Docker"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,5 +37,13 @@ jobs:
       - name: Run go vet
         run: go vet ./...
 
-      - name: Run unit tests with race detector
-        run: go test -v -race ./...
+      - name: Run go vet (integration build tag)
+        if: inputs.run_integration
+        run: go vet -tags=integration ./...
+
+      - name: Run Tier 1 unit tests with race detector
+        run: go test -v -race -cover ./...
+
+      - name: Run Tier 2 integration tests (Testcontainers)
+        if: inputs.run_integration
+        run: go test -tags=integration -v -race -timeout 5m ./...

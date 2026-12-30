@@ -41,7 +41,8 @@
 | **Async Event Bus** | `packages/events/` (broker-agnostic `Envelope` + W3C `TraceCarrier`) + isolated `packages/events/amqp/topology.go` on RabbitMQ `4.0-management-alpine` (`localhost:15672`); dual queues (`notifications.otp` 5m TTL + DLQ, `notifications.emails` durable + DLQ) | ✅ Live |
 | **Distributed Observability** | `packages/observability/` (OTLP/gRPC traces + 15s metrics, `/livez`/`/readyz` probe filtering, route-normalized spans, `X-Request-Id`, `statusRecorder.Unwrap()`, fresh `3s` shutdown flush) → Grafana LGTM (`grafana/otel-lgtm:0.15.0`, `localhost:3000`); verified 3-span async traces (`core-api` → `eventbus.publish` → `worker.consume`) | ✅ Live |
 | **Two-Layer OCI Terraform** | Layer 0 (`bootstrap/`: state bucket + GitHub OIDC Service User + Identity Propagation Trust), Layer 1 (`environments/dev/`: isolated compartment, 3-tier VCN, locked-down Default Security List closing TCP 22, brownfield Vault link), Layer 2 (`services/*/infra/terraform/`: isolated per-service states, Zero-Trust NSGs, private artifact buckets). Native Terraform `backend "oci"` with built-in locking | ✅ Live (£0) |
-| **Keyless CI/CD & DevSecOps** | GitHub Actions on `dev` branch (`main` reserved for `prod`): keyless GitHub OIDC → OCI UPST SecurityToken, `linux/arm64` native Go cross-compilation, Trivy CVE gate (**0 CRITICAL/HIGH CVEs**), Gitleaks (`0` leaks), `kubeconform`, Checkov, `lefthook` pre-commit hooks, ADRs 001–004 | ✅ Live *(workflow consolidation plan ready)* |
+| **Keyless CI/CD & DevSecOps** | GitHub Actions on `dev` branch (`main` reserved for `prod`): keyless GitHub OIDC → OCI UPST SecurityToken, `linux/arm64` native Go cross-compilation, consolidated reusable workflows (`_go-package.yml`, `_go-service.yml`, `CI Gate`), Trivy CVE gate (`--exit-code 1`, **0 CRITICAL/HIGH CVEs**), Gitleaks (`0` leaks), `kubeconform`, Checkov, `lefthook` pre-commit hooks, ADRs 001–006 | ✅ Live |
+| **Testing Framework & Hexagonal Guard** | Driver-free `packages/testkit` (`testcontainers-go` pinned `mirror.gcr.io/library/*` + pure-stdlib golden JSON contract helper), 4-tier idiomatic Go pyramid across all 4 services (Tier 1 unit/race/cover, Tier 2 `//go:build integration` in CI `CI Gate`, Tier 3 golden contracts + `buf breaking`, Tier 4 `scripts/smoke-local.sh`), AST-accurate `scripts/check-hexagonal.sh` (ADR 006) | ✅ Live |
 
 ### Microservices Built & Verified Live on Localhost
 
@@ -54,6 +55,8 @@
 3. **`services/worker-service` (Go Hexagonal · `:8002` health · 2 replicas)**
    - Multi-queue RabbitMQ consumer (`prefetchCount = 1`, hostname consumer tag, per-session reconnect cancel context, detached `15s` `msgCtx` + `16s` graceful drain).
    - Embedded XSS-safe branded `discareer` HTML templates (`otp_magic_link.html`, `welcome_dark.html`, `lifecycle_email.html`) delivered live via Brevo REST API (`4xx` permanent → DLQ, `5xx`/network → retry).
+4. **`services/ai-gateway` (Go Hexagonal · `:50052` internal gRPC + `:8003` health · 2 replicas) + `packages/aiclient`**
+   - Centralized internal-only Gemini Developer API gateway (`discareer.ai.v1`, ADR 005): `GenerateText`, `GenerateStructured` (native `ResponseJsonSchema` + server validation + single auto-repair retry), bidirectional `StreamChat` (parallel `ToolCallBatch` + Hexagonal `ThoughtSignature`), durable RabbitMQ async pipeline (`ai.jobs`/`ai.jobs.retry`/`ai.jobs.dlq`) with 2-phase Redis idempotency, single-key Redis priority RPM limiter, per-model circuit breaker, and OTel LLM metrics.
 
 ---
 
@@ -113,6 +116,15 @@ services/<service-name>/
 
 - Always lowercase `discareer` / `.dis` branding in templates, user-facing emails, and API messages.
 - Preserve exact REST response shapes expected by existing iOS/Android/Web clients (verify against `/Users/baremetals/Desktop/projects/disca/discareer-server/app/modules/<module>` before designing any endpoint!).
+
+### 3.6 Testing Pyramid & Contract Parity Invariants (ADR 006)
+
+- **100% Pure Idiomatic Go (`testing` stdlib):** Zero `testify`, Ginkgo, or reflection mock libraries.
+- **Tier 1 (`*_test.go`, `<5s`, no Docker):** `go test -race -cover ./...` using `sync.Mutex` fakes in `internal/adapters/memory/`, `httptest`, and `bufconn`.
+- **Tier 2 (`*_integration_test.go`, `//go:build integration`):** Every Postgres repo, Redis Lua script, and RabbitMQ publisher/consumer MUST run against real ephemeral containers via driver-free `packages/testkit` (`mirror.gcr.io/library/*`). Every Postgres repo integration test MUST assert `pgx.QueryExecModeSimpleProtocol` AND `SELECT count(*) FROM pg_prepared_statements == 0` (`INC-010`).
+- **Tier 3 (Contracts):** `buf lint` + `buf breaking` for gRPC; `testkit.AssertJSONContract` + typed dynamic-field masks (`testdata/*.golden.json`) for REST JSON parity.
+- **Tier 4 (Cluster Smoke):** Unified `scripts/smoke-local.sh` (`make smoke`) against `kind-discareer-local`.
+- **Hexagonal & Binary Hygiene:** `./scripts/check-hexagonal.sh` enforces AST-accurate `.Imports` isolation on `internal/{domain,ports,application}/...`; production binaries MUST link 0 bytes of `testcontainers-go` (`go version -m`), and `cd-images.yml` excludes `packages/testkit/**`.
 
 ---
 
@@ -176,7 +188,7 @@ Every feature or service migration **must** move through these 5 stages in order
    - Implement strictly against the approved mini-plan on a feature branch off `dev` (`feat/<feature>`).
    - Include thread-safe in-memory fakes, `-race` unit tests, HTTP error-mapping/IDOR tests, Kustomize `base/` + `overlays/local/`, and Layer 2 `infra/terraform/` (for new services).
 4. **Stage 4 — Mandatory Verification Gate (Localhost `kind` + Static Checks):**
-   - Pass `make tf-fmt && make tf-validate && make lint && make test && make scan` with **0 errors / 0 leaks / 0 CRITICAL-HIGH CVEs**.
+   - Pass `make tf-fmt && make tf-validate && make lint && make test && make test-integration && make scan` with **0 errors / 0 leaks / 0 CRITICAL-HIGH CVEs**.
    - Deploy to local `kind` (`make deploy-<svc>`) and run live end-to-end smoke tests through Envoy Gateway (`http://localhost:8080`), inspecting Grafana Tempo traces (`localhost:3000`) and RabbitMQ (`localhost:15672`) where applicable.
 5. **Stage 5 — Post-Implementation Appraisal, Incident Logging & Spec Sync:**
    - Run a post-implementation appraisal via the second agent and resolve any findings.
@@ -187,16 +199,20 @@ Every feature or service migration **must** move through these 5 stages in order
 
 ## 6. Immediate Next Sequence
 
-1. **Execute `001-github-workflows-refactor`:** Consolidate `.github/workflows/` into the 6-workflow + 1-composite-action architecture (`CI Gate`, auto-discovery, Checkov pod hardening) so all future services plug in effortlessly.
-2. **Bootstrap `artifacts/` + `AGENTS.md` + Automated Hexagonal Boundary Guard:** Initialize `AGENTS.md`, `artifacts/00_PLATFORM_MASTER_SPEC.md`, `artifacts/INCIDENT_LOG.md` (seeded with key lessons from Phases 0–4B), and `artifacts/{plans,appraisals}/_TEMPLATE.md`, plus a deterministic `scripts/check-hexagonal.sh` check in `make lint` / `lefthook.yml` / `ci.yml` enforcing zero infra imports inside `internal/domain/` and `internal/application/`.
-3. **Feature-by-Feature Parity Migration (Recommended Order on Localhost `kind`):**
-   - `002` — Complete `core-api` parity (`user`, `user_profile`, `regulatory`, `client_logs`)
-   - `003` — Complete `billing-service` parity (Stripe checkout/portal/invoices + async RevenueCat/Stripe webhooks via RabbitMQ + DLQ)
-   - `004` — `opportunities-service` (`opportunities`, `job_application`, `bookmark`)
-   - `005` — `assessment-service` (`assessment`, `recommendation`)
-   - `006` — `ai-service` (Python FastAPI + Gemini + Go↔Python gRPC & OTel tracing)
-   - `007` — `content-service` (`videos`, `resources`, `cms`) + `notification` push/in-app + `admin-service`
-4. **Codebase Knowledge-Graph & Visual Mapping (Planned at 4–5+ Services, £0 Local):**
+1. ✅ **`001-github-workflows-refactor`:** Consolidated `.github/workflows/` (`CI Gate`, reusable `_go-package.yml`/`_go-service.yml`, Checkov pod hardening).
+2. ✅ **`003A` & `003B` (`services/ai-gateway` + `packages/aiclient`):** Centralized Go AI Gateway (sync, bidi streaming + tools, durable RabbitMQ async jobs).
+3. ✅ **`004-testing-framework`:** Pure-stdlib idiomatic Go 4-tier testing pyramid, driver-free `packages/testkit`, real Testcontainers suite backfilled across all 4 services, AST `scripts/check-hexagonal.sh`, unified `scripts/smoke-local.sh`, and CI integration gate.
+4. **Feature-by-Feature Parity Migration (Next on Localhost `kind`, all using ADR 006 testing standard):**
+   - `005A` — Complete `core-api` `user` CRUD/preferences + `client_logs`
+   - `005B` — `core-api` `user_profile` + CV parse/rewrite via `packages/aiclient`
+   - `005C` — `core-api` `regulatory` + `CheckUKSponsor` gRPC
+   - `006` — Complete `billing-service` parity (Stripe checkout/portal/invoices + async RevenueCat/Stripe webhooks via RabbitMQ + DLQ)
+   - `007` — `opportunities-service` (`opportunities`, `job_application`, `bookmark`)
+   - `008` — `assessment-service` (`assessment`, `recommendation` via `ai.jobs`)
+   - `009` — `content-service` (`videos`, `resources`, `cms`)
+   - `010` — `chat-service` (decoupled product chat consuming `packages/aiclient` with live gRPC tools)
+   - `011` — `notification` push/in-app + `admin-service`
+5. **Codebase Knowledge-Graph & Visual Mapping (Planned at 4–5+ Services, £0 Local):**
    - **`Graphify` (`safishamsi/graphify`):** Add local Tree-sitter knowledge-graph generation so coding agents query typed service/symbol relationships without losing track of the growing monorepo or burning their context window ("smart zone").
    - **`Understand-Anything` (`Lum1104/Understand-Anything`):** Add interactive visual architecture map generation (`.understand-anything/knowledge-graph.json` + local web dashboard) for visual PR/diff impact inspection across microservices.
-5. **Final Deployment Decision (Post-Parity):** Once 100% parity is verified end-to-end on localhost `kind`, evaluate the £0 production cutover path (e.g., existing Oracle VM or alternative free host) and promote `dev` → `main` (`prod`).
+6. **Final Deployment Decision (Post-Parity):** Once 100% parity is verified end-to-end on localhost `kind`, evaluate the £0 production cutover path (e.g., existing Oracle VM or alternative free host) and promote `dev` → `main` (`prod`).

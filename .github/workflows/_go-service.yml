@@ -23,17 +23,26 @@ jobs:
           go-version-file: services/${{ inputs.service }}/go.mod
           cache-dependency-path: services/${{ inputs.service }}/go.sum
 
+      - name: Enforce Hexagonal boundaries (AST go list)
+        run: ./scripts/check-hexagonal.sh services/${{ inputs.service }}
+
       - name: Check gofmt
         working-directory: services/${{ inputs.service }}
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
 
       - name: Run go vet
         working-directory: services/${{ inputs.service }}
-        run: go vet ./...
+        run: |
+          go vet ./...
+          go vet -tags=integration ./...
 
-      - name: Run unit tests with race detector
+      - name: Run Tier 1 unit & handler tests with race detector
         working-directory: services/${{ inputs.service }}
-        run: go test -v -race ./...
+        run: go test -v -race -cover ./...
+
+      - name: Run Tier 2 real-infra integration tests (Testcontainers)
+        working-directory: services/${{ inputs.service }}
+        run: go test -tags=integration -v -race -timeout 5m ./...
 
       - uses: docker/setup-buildx-action@v3
 

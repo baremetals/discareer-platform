@@ -18,6 +18,7 @@ jobs:
       proto: ${{ steps.matrix.outputs.proto }}
       has_packages: ${{ steps.matrix.outputs.has_packages }}
       packages: ${{ steps.matrix.outputs.packages }}
+      testkit: ${{ steps.matrix.outputs.testkit }}
       has_services: ${{ steps.matrix.outputs.has_services }}
       services: ${{ steps.matrix.outputs.services }}
     steps:
@@ -33,6 +34,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/workflows/_go-package.yml'
               - '.github/workflows/_go-service.yml'
+              - 'scripts/check-hexagonal.sh'
             proto:
               - 'packages/proto/**'
             pkg_events:
@@ -44,25 +46,31 @@ jobs:
               - 'packages/proto/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+            pkg_testkit:
+              - 'packages/testkit/**'
             svc_core_api:
               - 'services/core-api/**'
               - 'packages/proto/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+              - 'packages/testkit/**'
             svc_billing_service:
               - 'services/billing-service/**'
               - 'packages/proto/**'
               - 'packages/observability/**'
+              - 'packages/testkit/**'
             svc_worker_service:
               - 'services/worker-service/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+              - 'packages/testkit/**'
             svc_ai_gateway:
               - 'services/ai-gateway/**'
               - 'packages/proto/**'
               - 'packages/events/**'
               - 'packages/observability/**'
               - 'packages/aiclient/**'
+              - 'packages/testkit/**'
 
       - name: Build dynamic test matrices
         id: matrix
@@ -90,6 +98,12 @@ jobs:
           fi
           echo "packages=${PKGS}" >> "$GITHUB_OUTPUT"
           echo "has_packages=$(echo "$PKGS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
+
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.pkg_testkit }}" = "true" ]; then
+            echo "testkit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "testkit=false" >> "$GITHUB_OUTPUT"
+          fi
 
           SVCS="[]"
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_core_api }}" = "true" ]; then
@@ -142,6 +156,15 @@ jobs:
     with:
       package: ${{ matrix.package }}
 
+  go-testkit:
+    name: Go Testkit (Unit + Integration)
+    needs: changes
+    if: needs.changes.outputs.testkit == 'true'
+    uses: ./.github/workflows/_go-package.yml
+    with:
+      package: testkit
+      run_integration: true
+
   go-services:
     name: Go Services
     needs: changes
@@ -157,7 +180,7 @@ jobs:
   ci-gate:
     name: CI Gate
     runs-on: ubuntu-latest
-    needs: [changes, proto, go-packages, go-services]
+    needs: [changes, proto, go-packages, go-testkit, go-services]
     if: always()
     steps:
       - name: Verify all CI jobs passed or were cleanly skipped
@@ -166,6 +189,7 @@ jobs:
             "${{ needs.changes.result }}" \
             "${{ needs.proto.result }}" \
             "${{ needs.go-packages.result }}" \
+            "${{ needs.go-testkit.result }}" \
             "${{ needs.go-services.result }}"; do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
               echo "::error::Required CI job failed (status: $result)"

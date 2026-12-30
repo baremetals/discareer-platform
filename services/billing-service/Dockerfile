@@ -6,6 +6,7 @@ WORKDIR /workspace
 
 COPY packages/proto/gen/go ./packages/proto/gen/go
 COPY packages/observability ./packages/observability
+COPY packages/testkit/go.mod packages/testkit/go.sum ./packages/testkit/
 COPY services/billing-service/go.mod services/billing-service/go.sum ./services/billing-service/
 
 WORKDIR /workspace/services/billing-service
