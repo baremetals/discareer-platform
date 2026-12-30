@@ -14,12 +14,12 @@ class SubscriptionStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     SUBSCRIPTION_STATUS_PRO: _ClassVar[SubscriptionStatus]
     SUBSCRIPTION_STATUS_CANCELLED: _ClassVar[SubscriptionStatus]
     SUBSCRIPTION_STATUS_EXPIRED: _ClassVar[SubscriptionStatus]
-    SUBSCRIPTION_STATUS_UNSPECIFIED: SubscriptionStatus
-    SUBSCRIPTION_STATUS_FREE: SubscriptionStatus
-    SUBSCRIPTION_STATUS_TRIAL: SubscriptionStatus
-    SUBSCRIPTION_STATUS_PRO: SubscriptionStatus
-    SUBSCRIPTION_STATUS_CANCELLED: SubscriptionStatus
-    SUBSCRIPTION_STATUS_EXPIRED: SubscriptionStatus
+SUBSCRIPTION_STATUS_UNSPECIFIED: SubscriptionStatus
+SUBSCRIPTION_STATUS_FREE: SubscriptionStatus
+SUBSCRIPTION_STATUS_TRIAL: SubscriptionStatus
+SUBSCRIPTION_STATUS_PRO: SubscriptionStatus
+SUBSCRIPTION_STATUS_CANCELLED: SubscriptionStatus
+SUBSCRIPTION_STATUS_EXPIRED: SubscriptionStatus
 
 class UserSummary(_message.Message):
     __slots__ = ("id", "firebase_id", "email", "first_name", "last_name", "stripe_customer_id", "subscription_status")

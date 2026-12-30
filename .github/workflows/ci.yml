@@ -39,6 +39,10 @@ jobs:
               - 'packages/events/**'
             pkg_observability:
               - 'packages/observability/**'
+            pkg_aiclient:
+              - 'packages/aiclient/**'
+              - 'packages/proto/**'
+              - 'packages/observability/**'
             svc_core_api:
               - 'services/core-api/**'
               - 'packages/proto/**'
@@ -52,6 +56,11 @@ jobs:
               - 'services/worker-service/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+            svc_ai_gateway:
+              - 'services/ai-gateway/**'
+              - 'packages/proto/**'
+              - 'packages/observability/**'
+              - 'packages/aiclient/**'
 
       - name: Build dynamic test matrices
         id: matrix
@@ -74,6 +83,9 @@ jobs:
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.pkg_observability }}" = "true" ]; then
             PKGS=$(echo "$PKGS" | jq -c '. + ["observability"]')
           fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.pkg_aiclient }}" = "true" ]; then
+            PKGS=$(echo "$PKGS" | jq -c '. + ["aiclient"]')
+          fi
           echo "packages=${PKGS}" >> "$GITHUB_OUTPUT"
           echo "has_packages=$(echo "$PKGS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"
 
@@ -86,6 +98,9 @@ jobs:
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_worker_service }}" = "true" ]; then
             SVCS=$(echo "$SVCS" | jq -c '. + ["worker-service"]')
+          fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_ai_gateway }}" = "true" ]; then
+            SVCS=$(echo "$SVCS" | jq -c '. + ["ai-gateway"]')
           fi
           echo "services=${SVCS}" >> "$GITHUB_OUTPUT"
           echo "has_services=$(echo "$SVCS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"

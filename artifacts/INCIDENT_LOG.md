@@ -22,6 +22,7 @@
 ## Seeded Historical Incidents (Phases 0 – 4B)
 
 ### INC-001 — Envoy Gateway `Connection reset by peer` on `kind` NodePort (2026-12-24)
+
 - **Feature / Area:** `platform/k8s/gateway/local-gateway.yaml`
 - **Blast Radius:** `MEDIUM`
 - **Symptom:** `curl http://localhost:8080/...` returned `Connection reset by peer`.
@@ -30,6 +31,7 @@
 - **Back-Propagated Guardrail:** Locked in `platform/k8s/gateway/local-gateway.yaml` and validated by `kubeconform`.
 
 ### INC-002 — Distroless `CreateContainerConfigError` with `runAsNonRoot: true` (2026-12-25)
+
 - **Feature / Area:** All Go service K8s `Deployment`s
 - **Blast Radius:** `MEDIUM`
 - **Symptom:** Pods stuck in `CreateContainerConfigError` on rollout.
@@ -38,6 +40,7 @@
 - **Back-Propagated Guardrail:** Codified in `AGENTS.md` Rule #5 and enforced by Checkov (`CKV_K8S_29`) in `security.yml`.
 
 ### INC-003 — `ProviderLogin` Account Takeover & Missing IDOR / OTP Replay Guards (2026-12-26)
+
 - **Feature / Area:** `services/core-api` auth & user handlers
 - **Blast Radius:** `HIGH`
 - **Symptom:** Appraisal caught that `/provider` trusted client-supplied email/provider fields, `/api/users/{id}` lacked ownership enforcement, and OTP redemption risked concurrent replay.
@@ -46,6 +49,7 @@
 - **Back-Propagated Guardrail:** Added `TestVerifyLoginOTP_ConcurrentReplayOnlySucceedsOnce` (10 goroutines under `-race`), `TestVerifyLoginOTP_LockoutAfterMaxAttempts`, and `TestUserHandler_IDORProtectionAndMe`. Mandatory security checklist in `artifacts/appraisals/_TEMPLATE.md`.
 
 ### INC-004 — Supply-Chain & CVE Issues (`trivy-action@0.30.0` removed, `golang.org/x/net` CVEs) (2026-12-26)
+
 - **Feature / Area:** `.github/workflows/` & Go modules
 - **Blast Radius:** `HIGH`
 - **Symptom:** `aquasecurity/trivy-action@0.30.0` not found (removed after CVE-2026-33634); Trivy flagged 2 HIGH CVEs in `golang.org/x/net@v0.60.0`.
@@ -53,6 +57,7 @@
 - **Back-Propagated Guardrail:** Trivy `exit-code: "1"` (`CRITICAL,HIGH`, `ignore-unfixed: true`) enforced in `_go-service.yml`, `cd-images.yml`, and `make scan`.
 
 ### INC-005 — OTel Probe Flooding, Expired Shutdown Context & Hardcoded `WithInsecure()` (2026-12-26)
+
 - **Feature / Area:** `packages/observability/` & `cmd/server/main.go`
 - **Blast Radius:** `MEDIUM`
 - **Symptom:** Appraisal caught `/livez`/`/readyz` polluting Tempo/Prometheus, `shutdownOtel` reusing an already-expired shutdown context, and hardcoded plaintext OTLP breaking prod TLS.
@@ -60,6 +65,7 @@
 - **Back-Propagated Guardrail:** Added `packages/observability/http_middleware_test.go` running in `make test` and `_go-package.yml`.
 
 ### INC-006 — OCI Default Security List Left TCP 22 (SSH) Open & Always Free Limits (2026-12-27)
+
 - **Feature / Area:** `platform/terraform/`
 - **Blast Radius:** `HIGH`
 - **Symptom:** (1) OCI subnets automatically attached the VCN Default Security List allowing `0.0.0.0/0 -> TCP 22` (additive with NSGs); (2) Always Free blocks second KMS Vault, blocks OCIR (`403-FREE_TIER_NOT_SUPPORTED`), caps un-upgraded London `A1.Flex` to 2 OCPU / 12 GB, and London Free Tier A1 capacity was exhausted across AD-1/2/3.
@@ -67,6 +73,7 @@
 - **Back-Propagated Guardrail:** Terraform `validation` cost guardrails, `oci_core_default_security_list` in `modules/network`, and Checkov Terraform scan in `terraform.yml`.
 
 ### INC-007 — OCI OIDC Token Exchange (`sub` Immutable IDs, `service_user`, `fingerprint`) (2026-12-27)
+
 - **Feature / Area:** `platform/terraform/bootstrap/github_oidc.tf` & `.github/actions/oci-oidc-auth/`
 - **Blast Radius:** `HIGH`
 - **Symptom:** OCI rejected GitHub OIDC JWT with `unauthorized_client` (due to literal placeholder in `terraform.tfvars`, quoted `rule` string, immutable GitHub IDs `@34895032`/`@1506353967` in `sub`, missing `client_claim_name = "aud"`, and standard user instead of `service_user = true`), followed by `did not find a proper configuration for keyFingerprint`.
@@ -74,6 +81,7 @@
 - **Back-Propagated Guardrail:** Encapsulated into reusable `.github/actions/oci-oidc-auth/action.yml` with safe non-secret `{iss, sub, aud}` diagnostics on failure.
 
 ### INC-008 — `gofmt` Drift & Workflow Anti-Patterns Caught in Pre-Refactor Appraisal (2026-12-27)
+
 - **Feature / Area:** `.github/workflows/` & Go formatting
 - **Blast Radius:** `LOW`
 - **Symptom:** Copy-pasted Go files failed `gofmt` in CI; appraisal caught `buf breaking` HTTPS clone, `fetch-depth: 2` breaking multi-commit `dorny/paths-filter`, and `terraform-${{ github.ref_name }}` causing PR/push state-lock races.
@@ -81,6 +89,7 @@
 - **Back-Propagated Guardrail:** Enforced in `001-github-workflows-refactor` (`ci.yml`, `cd-images.yml`, `terraform.yml`, `security.yml`).
 
 ### INC-009 — Docker BuildKit `ARG TARGETARCH=arm64` Caused `exec format error` on GKE `amd64` Nodes (2026-12-29)
+
 - **Feature / Area:** `services/*/Dockerfile` & `.github/workflows/cd-images.yml`
 - **Blast Radius:** `MEDIUM`
 - **Symptom:** Multi-arch GHCR images deployed to GKE (`linux/amd64`) crashed with `exec /core-api: exec format error`.
@@ -89,9 +98,19 @@
 - **Back-Propagated Guardrail:** Never assign a default value to `ARG TARGETOS` or `ARG TARGETARCH` in any Dockerfile; always scan `linux/amd64` locally then push `linux/amd64,linux/arm64`.
 
 ### INC-010 — `pgx/v5` Prepared Statement Collision (`SQLSTATE 42P05`) Behind Transaction Pooler (2026-12-29)
+
 - **Feature / Area:** `services/{core-api,billing-service}/internal/adapters/postgres/`
 - **Blast Radius:** `HIGH`
 - **Symptom:** Live GKE login failed with `500 Internal Server Error` and `ERROR: prepared statement "stmtcache_..." already exists (SQLSTATE 42P05)`.
 - **Root Cause:** `pgxpool.New` defaults to `QueryExecModeCacheStatement`, whose named prepared statements collide across backend connections on PgBouncer / Supabase / Neon transaction-mode poolers.
 - **Fix Applied:** Switched `NewUserRepo` and `NewSubscriptionRepo` to `pgxpool.ParseConfig` + `cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol` + `pgxpool.NewWithConfig`.
 - **Back-Propagated Guardrail:** Every future Go service using `pgxpool` MUST set `DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol`.
+
+### INC-011 — Gemini 2.5 Model Deprecation & `ThinkingBudget: 0` `400 InvalidArgument` on Gemini 3.5 (2026-12-30)
+
+- **Feature / Area:** `services/ai-gateway` (`deploy/base/configmap.yaml`, `cmd/server/main.go`)
+- **Blast Radius:** `LOW`
+- **Symptom:** Live `kind` smoke test hit `404 model not found` on `gemini-2.5-flash` (deprecated for new users in favor of `gemini-3.5-flash-lite`/`gemini-3.5-flash`), and then hit `400 Request contains an invalid argument` on `MODEL_TIER_FAST` (`gemini-3.5-flash-lite`).
+- **Root Cause:** (1) Initial ConfigMap defaulted to older `gemini-2.5-*` model names; (2) `cmd/server/main.go` hardcoded Gemini 2.5's `ThinkingBudget: 0` on `MODEL_TIER_FAST`, which Gemini 3.5 models reject with HTTP 400.
+- **Fix Applied:** Switched `ai-gateway-config` ConfigMap and defaults to `gemini-3.5-flash-lite` (`FAST`) and `gemini-3.5-flash` (`BALANCED`/`REASONING`), and omitted `ThinkingBudget` unless explicitly configured.
+- **Back-Propagated Guardrail:** Always verify live `cmd/smoke` against real Gemini API on `kind` (Iron Rule #6), keep all model names in ConfigMap (`ai-gateway-config`) for 1-change rollouts, and never hardcode model-generation-specific `ThinkingBudget` values in `main.go`.
