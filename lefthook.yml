@@ -4,6 +4,10 @@ pre-commit:
     gitleaks:
       run: gitleaks protect --staged --redact --verbose
 
+    hexagonal-guard:
+      glob: "services/**/*.go"
+      run: ./scripts/check-hexagonal.sh
+
     buf-lint:
       glob: "packages/proto/**/*.proto"
       run: cd packages/proto && buf lint
@@ -28,6 +32,14 @@ pre-commit:
       glob: "packages/aiclient/**/*.go"
       run: |
         cd packages/aiclient
+        test -z "$(gofmt -l .)" || (echo "Run gofmt -w ." && gofmt -l . && exit 1)
+        go vet ./...
+        go test -race ./...
+
+    testkit-go:
+      glob: "packages/testkit/**/*.go"
+      run: |
+        cd packages/testkit
         test -z "$(gofmt -l .)" || (echo "Run gofmt -w ." && gofmt -l . && exit 1)
         go vet ./...
         go test -race ./...

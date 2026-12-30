@@ -1,0 +1,11 @@
+{
+  "email": "ada@discareer.co.uk",
+  "expiresAt": "2027-01-30T00:00:00Z",
+  "isPro": true,
+  "latencyMs": "<dynamic:number>",
+  "plan": "pro_annual",
+  "provider": "STRIPE",
+  "servedByPod": "<dynamic:string>",
+  "status": "ACTIVE",
+  "userId": 42
+}

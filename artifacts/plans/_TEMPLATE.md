@@ -52,19 +52,22 @@
 
 ---
 
-## 4. Test-First Plan (Iron Rule #2)
+## 4. Test-First Plan (Iron Rule #2 & ADR 006 — Pure Go Stdlib)
 
-List every test that MUST be written and pass under `go test -race ./...`:
+List every test across the 4 tiers that MUST be written and pass:
 
-- [ ] Happy path unit test(s) using thread-safe `internal/adapters/memory/` fake
-- [ ] Edge cases & concurrency/replay/idempotency tests (if applicable)
-- [ ] HTTP handler tests: `401` missing header, `403` IDOR ownership violation, `400`/`422` validation, `502` upstream gRPC vs. `500` DB error
+- [ ] **Tier 1 (Unit & In-Process, `go test -race -cover ./...`):** Happy path + edge cases + concurrency/replay tests using thread-safe (`sync.Mutex`) `internal/adapters/memory/` fakes (pure `testing` stdlib; zero `testify`)
+- [ ] **Tier 1 (HTTP / gRPC Handlers):** `401` missing header, `403` IDOR ownership violation, `400`/`422` validation, `502` upstream gRPC vs. `500` DB error (`httptest` / `bufconn`)
+- [ ] **Tier 2 (Real-Infra Integration, `//go:build integration` via `packages/testkit`):** Real Postgres repo (`testdata/schema.sql` + `QueryExecModeSimpleProtocol` + `pg_prepared_statements == 0` per `INC-010`), Redis Lua, and/or RabbitMQ topology/retry/DLQ tests
+- [ ] **Tier 3 (Contract Parity):** Golden JSON contract test (`testkit.AssertJSONContract` + typed dynamic-field masks) for every REST endpoint matching `discareer-server`, plus `buf lint` / `buf breaking` for any `.proto` change
+- [ ] **Tier 4 (Local `kind` Smoke):** Verify end-to-end via `make smoke` (`./scripts/smoke-local.sh`)
 
 ---
 
 ## 5. Security, Observability & Checkov Checklist (Iron Rules #5 & #6)
 
-- [ ] No `internal/domain` or `internal/application` imports of HTTP/gRPC/SQL/Redis/AMQP/Firebase
+- [ ] `./scripts/check-hexagonal.sh` passes (zero infra or `internal/adapters` imports in `internal/{domain,ports,application}/...`)
+- [ ] Production binary links 0 bytes of `testcontainers` (`go version -m`) and `cd-images.yml` does not trigger on `packages/testkit/**`
 - [ ] IDOR ownership verified strictly from Envoy-injected `X-User-Firebase-UID`
 - [ ] OTel middleware + probe filtering + fresh `3s` shutdown context wired
 - [ ] `Deployment` has `automountServiceAccountToken: false`, UID/GID `65532`, `readOnlyRootFilesystem: true`, `seccompProfile: RuntimeDefault`, `capabilities.drop: [ALL]`, `PDB`, `HPA`
@@ -75,7 +78,8 @@ List every test that MUST be written and pass under `go test -race ./...`:
 ## 6. Verification Gate (Run Before Appraisal & PR)
 
 ```bash
-make tf-fmt && make tf-validate && make lint && make test && make scan
+make tf-fmt && make tf-validate && make lint && make test && make test-integration && make scan
 make deploy-<svc>
-# Paste exact curl smoke test(s) against http://localhost:8080 + Grafana Tempo trace check
+DEV_SMOKE_EMAIL="..." RABBITMQ_URL="..." make smoke
+# Paste exact curl / smoke output against http://localhost:8080 + Grafana Tempo trace check
 ```
