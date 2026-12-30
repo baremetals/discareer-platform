@@ -5,6 +5,7 @@ ENV GOTOOLCHAIN=auto
 WORKDIR /workspace
 
 COPY packages/proto/gen/go ./packages/proto/gen/go
+COPY packages/events ./packages/events
 COPY packages/observability ./packages/observability
 COPY packages/aiclient ./packages/aiclient
 COPY services/ai-gateway/go.mod services/ai-gateway/go.sum ./services/ai-gateway/

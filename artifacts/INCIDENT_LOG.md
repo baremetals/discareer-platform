@@ -114,3 +114,11 @@
 - **Root Cause:** (1) Initial ConfigMap defaulted to older `gemini-2.5-*` model names; (2) `cmd/server/main.go` hardcoded Gemini 2.5's `ThinkingBudget: 0` on `MODEL_TIER_FAST`, which Gemini 3.5 models reject with HTTP 400.
 - **Fix Applied:** Switched `ai-gateway-config` ConfigMap and defaults to `gemini-3.5-flash-lite` (`FAST`) and `gemini-3.5-flash` (`BALANCED`/`REASONING`), and omitted `ThinkingBudget` unless explicitly configured.
 - **Back-Propagated Guardrail:** Always verify live `cmd/smoke` against real Gemini API on `kind` (Iron Rule #6), keep all model names in ConfigMap (`ai-gateway-config`) for 1-change rollouts, and never hardcode model-generation-specific `ThinkingBudget` values in `main.go`.
+
+### INC-012 — Gemini 3.5 Streaming Empty-Text `Part` Caused `required oneof field 'data'` 400 on Tool Replay (2026-12-30)
+- **Feature / Area:** `services/ai-gateway/internal/adapters/gemini/stream.go`
+- **Blast Radius:** `MEDIUM`
+- **Symptom:** Live `kind` `StreamChat` smoke test received a valid `check_uk_sponsor` tool call from Gemini 3.5, but the second turn failed with `400 GenerateContentRequest.contents[1].parts[1].data: required oneof field 'data' must have one initialized field`.
+- **Root Cause:** Gemini 3.5 emits empty-text finish/signature `genai.Part`s during streaming; replaying a `genai.Part` with `Text == ""` and `FunctionCall == nil` omits the required `data` oneof field in JSON.
+- **Fix Applied:** Filtered empty parts during stream ingestion and updated `toGenAIContents` to never emit an empty-data `genai.Part`, carrying any standalone `ThoughtSignature` onto the associated `FunctionCall` part.
+- **Back-Propagated Guardrail:** Added `TestToGenAIContents_NeverEmitsEmptyDataPartAndPreservesSignature` in `internal/adapters/gemini/client_test.go` (running under `go test -race`).

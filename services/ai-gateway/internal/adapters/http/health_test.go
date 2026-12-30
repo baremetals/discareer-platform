@@ -41,3 +41,12 @@ func TestHealthHandler_CachedReadinessAndProbeFiltering(t *testing.T) {
 		t.Fatalf("expected 503 when gemini uninitialized, got %d", rec.Code)
 	}
 }
+
+func TestHealthHandler_RabbitMQDegradedStaysReady(t *testing.T) {
+	h := NewHealthHandler(func() bool { return true }, nil, 20*time.Second, func() bool { return false })
+	rec := httptest.NewRecorder()
+	h.Readyz(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK when rabbitmq degraded so sync gRPC stays live, got %d", rec.Code)
+	}
+}

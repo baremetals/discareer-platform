@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"time"
 
 	"discareer.co.uk/ai-gateway/internal/domain"
 )
@@ -164,4 +165,86 @@ func (f *FakeMetricsRecorder) RecordCircuitOpen(model string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.CircuitOpen = append(f.CircuitOpen, model)
+}
+
+type FakeStreamingLLMProvider struct {
+	mu      sync.Mutex
+	Calls   []domain.StreamTurnRequest
+	Handler func(callIdx int, req domain.StreamTurnRequest, onChunk func(domain.StreamChunk) error) error
+}
+
+func (f *FakeStreamingLLMProvider) GenerateStream(_ context.Context, req domain.StreamTurnRequest, onChunk func(domain.StreamChunk) error) error {
+	f.mu.Lock()
+	idx := len(f.Calls)
+	cloned := req
+	cloned.Contents = append([]domain.ConversationTurn(nil), req.Contents...)
+	f.Calls = append(f.Calls, cloned)
+	h := f.Handler
+	f.mu.Unlock()
+
+	if h == nil {
+		return onChunk(domain.StreamChunk{TextDelta: "hello", FinishReason: "STOP"})
+	}
+	return h(idx, req, onChunk)
+}
+
+type FakeJobStateStore struct {
+	mu     sync.Mutex
+	States map[string]string
+}
+
+func NewFakeJobStateStore() *FakeJobStateStore {
+	return &FakeJobStateStore{States: make(map[string]string)}
+}
+
+func (s *FakeJobStateStore) AcquireProcessing(_ context.Context, jobID string, _ time.Duration) (bool, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if existing, ok := s.States[jobID]; ok {
+		return false, existing, nil
+	}
+	s.States[jobID] = "processing"
+	return true, "", nil
+}
+
+func (s *FakeJobStateStore) MarkDone(_ context.Context, jobID string, _ time.Duration) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.States[jobID] = "done"
+	return nil
+}
+
+func (s *FakeJobStateStore) Release(_ context.Context, jobID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.States, jobID)
+	return nil
+}
+
+type FakeAsyncResultPublisher struct {
+	mu        sync.Mutex
+	Completed []domain.AsyncJobCompleted
+	Failed    []domain.AsyncJobFailed
+	Retries   []domain.AsyncJobRequest
+}
+
+func (p *FakeAsyncResultPublisher) PublishCompleted(_ context.Context, res domain.AsyncJobCompleted) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.Completed = append(p.Completed, res)
+	return nil
+}
+
+func (p *FakeAsyncResultPublisher) PublishFailed(_ context.Context, failure domain.AsyncJobFailed) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.Failed = append(p.Failed, failure)
+	return nil
+}
+
+func (p *FakeAsyncResultPublisher) PublishDelayedRetry(_ context.Context, job domain.AsyncJobRequest) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.Retries = append(p.Retries, job)
+	return nil
 }

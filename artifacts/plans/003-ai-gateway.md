@@ -1,6 +1,6 @@
 # Mini-Plan 003: Centralized AI Platform (`services/ai-gateway` + `packages/aiclient`)
 
-- **Status:** `APPROVED` *(Appraisal 003 Rev 2 — Verdict: APPROVE; Cleared for PR 1 `003A`)*
+- **Status:** `DONE` *(PR 1 `003A` + PR 2 `003B` implemented, appraised, and verified live on `kind`)*
 - **Date:** `2026-12-29`
 - **PR Split (Iron Rule #4):**
   - **PR 1 (`003A`):** Branch `feat/ai-gateway-sync` (base: `dev`) — Protobuf contract (`discareer.ai.v1`), Sync `GenerateText` + `GenerateStructured`, Resilience (circuit breaker, single-key Redis priority rate limiter, immutable fallback, bounded schema validator + Gemini sanitizer), `packages/aiclient` sync SDK, `NetworkPolicy`, K8s/OCI Terraform/CI/`lefthook.yml`, ADR 005, live `kind` sync smoke test.
@@ -43,6 +43,7 @@ All findings from Pre-Implementation Appraisal 003 have been resolved in this re
 | 7 | Volatile FastAPI `BackgroundTasks` & GCS `gs://` coupling | Durable RabbitMQ `ai.jobs` + delay retry + DLQ + 2-phase Redis idempotency; inline validated byte attachments (`<= 10 MB`) keep `ai-gateway` storage-agnostic |
 
 ### Out of Scope (Deferred to Later Mini-Plans)
+
 - `services/chat-service/` (conversations DB, chat modes, SSE HTTP router, tool executors — will import `packages/aiclient`)
 - Domain migrations (`user_profile`, `job_application`, `assessment`, `recommendation`, `resources`, `videos`)
 - Remaining `user` endpoints in `core-api`
@@ -75,6 +76,7 @@ service AIGatewayService {
 ```
 
 #### Core Messages & Invariants
+
 - **`CallerMetadata`** *(required on every call)*: `caller_service`, `task_name`, `user_id` (opaque ID, never logged with PII), `Priority` (`PRIORITY_INTERACTIVE = 1`, `PRIORITY_BACKGROUND = 2`).
 - **`ModelTier`**:
   - `MODEL_TIER_FAST = 1`: default `gemini-3.5-flash-lite` (fallback: `gemini-3.5-flash`, thinking budget `0`)
@@ -95,6 +97,7 @@ service AIGatewayService {
   - **Hexagonal `ThoughtSignature`:** `domain.ModelPart` carries `{Text string, IsThought bool, ThoughtSignature []byte, FunctionCall *domain.ToolCall}`. `internal/application/stream_service.go` preserves and replays `[]domain.ModelPart` across tool-call iterations with **zero** `google.golang.org/genai` imports; `internal/adapters/gemini/` translates `domain.ModelPart` ↔ `genai.Part`.
 
 #### Tiered gRPC Deadlines (Documented in ADR 005)
+
 - `GenerateText` / `GenerateStructured`: default `30s` (hard cap `45s`, per-attempt provider timeout `20s`)
 - `StreamChat`: `90s` overall stream deadline + `15s` time-to-first-event + `15s` max wait per `ToolResultBatch`
 - Background RabbitMQ jobs (`003B`): `60s` detached `msgCtx`
@@ -218,6 +221,7 @@ Follows the exact established `<service>-<secret>` pattern (`core-api-redis-url`
 ## 4. Test-First Plan (Iron Rule #2 — All Under `go test -race ./...`)
 
 ### `003A` Tests
+
 - [ ] `TestValidateAttachment`: MIME allowlist + `10 MB` cap + `12 MB` total cap
 - [ ] `TestSchemaValidator_SizeCapAndBoundedCacheEviction`: rejects `> 64 KB`, evicts cleanly beyond `128` entries
 - [ ] `TestSanitizeSchemaForGemini`: strips `$schema`, `$id`, `$comment` without mutating original caller schema
@@ -233,6 +237,7 @@ Follows the exact established `<service>-<secret>` pattern (`core-api-redis-url`
 - [ ] `TestHealthHandler_CachedReadinessAndProbeFiltering`
 
 ### `003B` Tests
+
 - [ ] `TestNormaliseHistoryTurns`: coalesces same-role turns, windowing, starts with `user`
 - [ ] `TestStreamChat_ParallelToolCallBatchPreservesThoughtSignature`: 2 parallel function calls + `ThoughtSignature` preserved across turns via `domain.ModelPart`
 - [ ] `TestStreamChat_NoRetryAfterFirstTextDelta`: upstream failure after first delta terminates cleanly without retry/duplication
@@ -246,6 +251,7 @@ Follows the exact established `<service>-<secret>` pattern (`core-api-redis-url`
 ## 5. Pre-Deploy Hygiene & Verification Gate (Run Before Each Post-Build Appraisal & PR)
 
 **Pre-Deploy Checklist (`003A`):**
+
 - [ ] Copy this approved plan to `artifacts/plans/003-ai-gateway.md` and record Appraisal 003 in `artifacts/appraisals/003-ai-gateway-appraisal.md` (ensure no stray root `plan.md` is committed).
 - [ ] Ensure `ai-gateway-gemini-api-key` and `ai-gateway-redis-url` exist in OCI Vault before running `make deploy-ai-gateway`.
 

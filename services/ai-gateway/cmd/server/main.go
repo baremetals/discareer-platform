@@ -20,6 +20,7 @@ import (
 	grpcadapter "discareer.co.uk/ai-gateway/internal/adapters/grpc"
 	httpadapter "discareer.co.uk/ai-gateway/internal/adapters/http"
 	obsadapter "discareer.co.uk/ai-gateway/internal/adapters/observability"
+	rabbitmqadapter "discareer.co.uk/ai-gateway/internal/adapters/rabbitmq"
 	"discareer.co.uk/ai-gateway/internal/adapters/resilience"
 	schemaadapter "discareer.co.uk/ai-gateway/internal/adapters/schema"
 	"discareer.co.uk/ai-gateway/internal/application"
@@ -105,6 +106,37 @@ func main() {
 	inferenceSvc := application.NewInferenceService(geminiClient, validator, limiter, breaker, metrics, application.InferenceConfig{
 		Models: routerCfg,
 	})
+	streamSvc := application.NewStreamService(geminiClient, validator, limiter, breaker, metrics, application.StreamConfig{
+		Models: routerCfg,
+	})
+
+	// Optional RabbitMQ async job worker (enabled when RABBITMQ_URL is set via overlay env).
+	var (
+		amqpConsumer     *rabbitmqadapter.Consumer
+		amqpPublisher    *rabbitmqadapter.Publisher
+		amqpReady        func() bool
+		workerDone       chan struct{}
+		workerCancelFunc context.CancelFunc
+	)
+	if amqpURL := strings.TrimSpace(os.Getenv("RABBITMQ_URL")); amqpURL != "" {
+		amqpPublisher = rabbitmqadapter.NewPublisher(amqpURL)
+		defer func() { _ = amqpPublisher.Close() }()
+
+		jobStateStore := resilience.NewRedisJobStateStore(redisClient)
+		processor := application.NewAsyncJobProcessor(inferenceSvc, jobStateStore, amqpPublisher)
+
+		prefetch := envInt("AI_WORKER_PREFETCH", 2)
+		amqpConsumer = rabbitmqadapter.NewConsumer(amqpURL, prefetch)
+		amqpReady = amqpConsumer.Ready
+
+		workerCtx, cancelWorker := context.WithCancel(ctx)
+		workerCancelFunc = cancelWorker
+		workerDone = make(chan struct{})
+		go func() {
+			defer close(workerDone)
+			_ = amqpConsumer.Start(workerCtx, processor)
+		}()
+	}
 
 	grpcPort := envString("GRPC_PORT", "50052")
 	grpcLis, err := net.Listen("tcp", ":"+grpcPort)
@@ -118,11 +150,11 @@ func main() {
 		observability.GRPCServerOptions("ai-gateway")...,
 	)
 	grpcServer := grpc.NewServer(grpcOpts...)
-	aiv1.RegisterAIGatewayServiceServer(grpcServer, grpcadapter.NewServer(inferenceSvc))
+	aiv1.RegisterAIGatewayServiceServer(grpcServer, grpcadapter.NewServer(inferenceSvc, streamSvc))
 
 	httpPort := envString("HTTP_PORT", "8003")
 	mux := http.NewServeMux()
-	healthHandler := httpadapter.NewHealthHandler(geminiClient.Ready, redisPing, 20*time.Second)
+	healthHandler := httpadapter.NewHealthHandler(geminiClient.Ready, redisPing, 20*time.Second, amqpReady)
 	healthHandler.Register(mux)
 	httpServer := &http.Server{
 		Addr:              ":" + httpPort,
@@ -152,6 +184,16 @@ func main() {
 		slog.Info("ai-gateway shutting down")
 	case serveErr := <-errCh:
 		slog.Error("server exited unexpectedly", "err", serveErr)
+	}
+
+	if workerCancelFunc != nil {
+		workerCancelFunc()
+		select {
+		case <-workerDone:
+		case <-time.After(16 * time.Second):
+			slog.Warn("timed out waiting for ai.jobs worker drain")
+		}
+		_ = amqpConsumer.Close()
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

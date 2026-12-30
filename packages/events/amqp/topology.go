@@ -15,7 +15,12 @@ const (
 	QueueNotificationsOTPDLQ    = "notifications.otp.dlq"
 	QueueNotificationsEmails    = "notifications.emails"
 	QueueNotificationsEmailsDLQ = "notifications.emails.dlq"
-	OTPMessageTTLMs             = int32(300_000) // 5 minutes — matches OTP validity window
+	QueueAIJobs                 = "ai.jobs"
+	QueueAIJobsRetry            = "ai.jobs.retry"
+	QueueAIJobsDLQ              = "ai.jobs.dlq"
+	OTPMessageTTLMs             = int32(300_000)   // 5 minutes — matches OTP validity window
+	AIJobMessageTTLMs           = int32(3_600_000) // 1 hour — bounded retention for async AI jobs
+	AIJobRetryDelayTTLMs        = int32(5_000)     // 5 seconds — non-blocking delayed retry
 )
 
 // DeclareTopology idempotently creates exchanges, queues, bindings, and DLQs.
@@ -65,5 +70,36 @@ func DeclareTopology(ch *amqp.Channel) error {
 			return fmt.Errorf("bind emails queue (%s): %w", key, err)
 		}
 	}
+
+	// 3. Async AI jobs queue (1h retention + DLQ) + 5s non-blocking delay retry queue
+	if _, err := ch.QueueDeclare(QueueAIJobsDLQ, true, false, false, false, nil); err != nil {
+		return fmt.Errorf("declare ai jobs dlq: %w", err)
+	}
+	if err := ch.QueueBind(QueueAIJobsDLQ, QueueAIJobsDLQ, DLXName, false, nil); err != nil {
+		return fmt.Errorf("bind ai jobs dlq: %w", err)
+	}
+	aiJobArgs := amqp.Table{
+		"x-dead-letter-exchange":    DLXName,
+		"x-dead-letter-routing-key": QueueAIJobsDLQ,
+		"x-message-ttl":             AIJobMessageTTLMs,
+	}
+	if _, err := ch.QueueDeclare(QueueAIJobs, true, false, false, false, aiJobArgs); err != nil {
+		return fmt.Errorf("declare ai jobs queue: %w", err)
+	}
+	if err := ch.QueueBind(QueueAIJobs, events.EventAIJobRequested, ExchangeName, false, nil); err != nil {
+		return fmt.Errorf("bind ai jobs queue: %w", err)
+	}
+
+	// Delay queue (no active consumer): published via AMQP default exchange ("") rk="ai.jobs.retry",
+	// expires after 5s and routes back into discareer.events with rk="ai.job.requested".
+	aiRetryArgs := amqp.Table{
+		"x-dead-letter-exchange":    ExchangeName,
+		"x-dead-letter-routing-key": events.EventAIJobRequested,
+		"x-message-ttl":             AIJobRetryDelayTTLMs,
+	}
+	if _, err := ch.QueueDeclare(QueueAIJobsRetry, true, false, false, false, aiRetryArgs); err != nil {
+		return fmt.Errorf("declare ai jobs retry queue: %w", err)
+	}
+
 	return nil
 }

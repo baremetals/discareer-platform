@@ -144,3 +144,95 @@ func TestGRPCServer_AllErrorCodesAndErrorInfoReasons(t *testing.T) {
 		})
 	}
 }
+
+func TestGRPCServer_StreamChatBidiToolCallBatch(t *testing.T) {
+	models := domain.ModelRouterConfig{
+		domain.ModelTierBalanced: {PrimaryModel: "gemini-3.5-flash", FallbackModel: "gemini-3.5-flash-lite"},
+	}
+	streamProv := &memory.FakeStreamingLLMProvider{
+		Handler: func(idx int, _ domain.StreamTurnRequest, onChunk func(domain.StreamChunk) error) error {
+			if idx == 0 {
+				return onChunk(domain.StreamChunk{
+					ModelPart: &domain.ModelPart{
+						ThoughtSignature: []byte("sig-1"),
+						FunctionCall:     &domain.ToolCall{ID: "call-1", Name: "check_uk_sponsor", ArgumentsJSON: `{"company_name":"Monzo"}`},
+					},
+				})
+			}
+			if err := onChunk(domain.StreamChunk{TextDelta: "Monzo sponsors visas."}); err != nil {
+				return err
+			}
+			return onChunk(domain.StreamChunk{FinishReason: "STOP", Usage: &domain.UsageMetadata{TotalTokens: 42}})
+		},
+	}
+
+	inf := application.NewInferenceService(&memory.FakeLLMProvider{}, schemaadapter.NewValidator(16), &memory.FakeRateLimiter{}, memory.NewFakeCircuitBreaker(), &memory.FakeMetricsRecorder{}, application.InferenceConfig{Models: models})
+	stSvc := application.NewStreamService(streamProv, schemaadapter.NewValidator(16), &memory.FakeRateLimiter{}, memory.NewFakeCircuitBreaker(), &memory.FakeMetricsRecorder{}, application.StreamConfig{Models: models})
+
+	lis := bufconn.Listen(1024 * 1024)
+	srv := grpc.NewServer(grpc.MaxRecvMsgSize(MaxRecvMsgSizeBytes))
+	aiv1.RegisterAIGatewayServiceServer(srv, NewServer(inf, stSvc))
+	go func() { _ = srv.Serve(lis) }()
+	defer func() { srv.Stop(); _ = lis.Close() }()
+
+	conn, err := grpc.NewClient("passthrough:///bufnet",
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatalf("dial bufconn: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	client := aiv1.NewAIGatewayServiceClient(conn)
+	stream, err := client.StreamChat(context.Background())
+	if err != nil {
+		t.Fatalf("StreamChat open failed: %v", err)
+	}
+
+	if err := stream.Send(&aiv1.StreamChatRequest{
+		Payload: &aiv1.StreamChatRequest_Start{
+			Start: &aiv1.ChatStart{
+				Meta:        &aiv1.CallerMetadata{CallerService: "chat-service", TaskName: "job_consult", UserId: "u1", Priority: aiv1.Priority_PRIORITY_INTERACTIVE},
+				Tier:        aiv1.ModelTier_MODEL_TIER_BALANCED,
+				UserMessage: "Does Monzo sponsor?",
+				Tools:       []*aiv1.ToolDeclaration{{Name: "check_uk_sponsor", Description: "Check sponsor"}},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("send ChatStart failed: %v", err)
+	}
+
+	var gotFullText string
+	for {
+		ev, err := stream.Recv()
+		if err != nil {
+			t.Fatalf("stream recv failed: %v", err)
+		}
+		if batch := ev.GetToolCallBatch(); batch != nil {
+			if len(batch.GetCalls()) != 1 || batch.GetCalls()[0].GetToolName() != "check_uk_sponsor" {
+				t.Fatalf("unexpected tool batch: %+v", batch)
+			}
+			if err := stream.Send(&aiv1.StreamChatRequest{
+				Payload: &aiv1.StreamChatRequest_ToolResultBatch{
+					ToolResultBatch: &aiv1.ToolResultBatch{
+						Results: []*aiv1.ToolCallResult{{
+							CallId:     batch.GetCalls()[0].GetCallId(),
+							ToolName:   "check_uk_sponsor",
+							ResultJson: `{"is_licensed":true}`,
+						}},
+					},
+				},
+			}); err != nil {
+				t.Fatalf("send tool result batch failed: %v", err)
+			}
+		}
+		if done := ev.GetDone(); done != nil {
+			gotFullText = done.GetFullText()
+			break
+		}
+	}
+	if gotFullText != "Monzo sponsors visas." {
+		t.Fatalf("expected final text, got %q", gotFullText)
+	}
+}

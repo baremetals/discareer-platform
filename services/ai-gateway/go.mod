@@ -6,16 +6,21 @@ replace discareer.co.uk/proto => ../../packages/proto/gen/go
 
 replace discareer.co.uk/observability => ../../packages/observability
 
+replace discareer.co.uk/events => ../../packages/events
+
 replace discareer.co.uk/aiclient => ../../packages/aiclient
 
 require (
 	discareer.co.uk/aiclient v0.0.0-00010101000000-000000000000
+	discareer.co.uk/events v0.0.0-00010101000000-000000000000
 	discareer.co.uk/observability v0.0.0-00010101000000-000000000000
 	discareer.co.uk/proto v0.0.0-00010101000000-000000000000
+	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
+	go.opentelemetry.io/otel/trace v1.48.0
 	golang.org/x/time v0.16.0
 	google.golang.org/genai v1.85.0
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261221170044-6871568f69e5
@@ -48,7 +53,6 @@ require (
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk/metric v1.48.0 // indirect
-	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	golang.org/x/crypto v0.60.0 // indirect

@@ -142,3 +142,28 @@ func TestClassifyProviderError(t *testing.T) {
 		})
 	}
 }
+
+func TestToGenAIContents_NeverEmitsEmptyDataPartAndPreservesSignature(t *testing.T) {
+	turns := []domain.ConversationTurn{
+		{
+			Role: domain.ChatRoleModel,
+			Parts: []domain.ModelPart{
+				{Text: "", IsThought: false}, // empty finish chunk must be dropped
+				{Text: "", IsThought: true, ThoughtSignature: []byte("standalone-sig")},
+				{FunctionCall: &domain.ToolCall{ID: "c1", Name: "check_uk_sponsor", ArgumentsJSON: `{"company_name":"Monzo"}`}},
+			},
+		},
+	}
+
+	contents, err := toGenAIContents(turns)
+	if err != nil {
+		t.Fatalf("toGenAIContents failed: %v", err)
+	}
+	if len(contents) != 1 || len(contents[0].Parts) != 1 {
+		t.Fatalf("expected exactly 1 non-empty FunctionCall part, got %+v", contents)
+	}
+	p := contents[0].Parts[0]
+	if p.FunctionCall == nil || string(p.ThoughtSignature) != "standalone-sig" {
+		t.Fatalf("expected FunctionCall with carried ThoughtSignature, got %+v", p)
+	}
+}

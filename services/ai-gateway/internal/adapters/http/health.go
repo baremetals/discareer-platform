@@ -11,6 +11,7 @@ import (
 type HealthHandler struct {
 	geminiReady func() bool
 	redisPing   func(ctx context.Context) error
+	amqpReady   func() bool
 	cacheTTL    time.Duration
 
 	mu          sync.Mutex
@@ -18,13 +19,18 @@ type HealthHandler struct {
 	cachedRedis string
 }
 
-func NewHealthHandler(geminiReady func() bool, redisPing func(ctx context.Context) error, cacheTTL time.Duration) *HealthHandler {
+func NewHealthHandler(geminiReady func() bool, redisPing func(ctx context.Context) error, cacheTTL time.Duration, amqpReady ...func() bool) *HealthHandler {
 	if cacheTTL <= 0 {
 		cacheTTL = 20 * time.Second
+	}
+	var amqpFn func() bool
+	if len(amqpReady) > 0 {
+		amqpFn = amqpReady[0]
 	}
 	return &HealthHandler{
 		geminiReady: geminiReady,
 		redisPing:   redisPing,
+		amqpReady:   amqpFn,
 		cacheTTL:    cacheTTL,
 	}
 }
@@ -48,12 +54,23 @@ func (h *HealthHandler) Readyz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	amqpStatus := "disabled"
+	if h.amqpReady != nil {
+		if h.amqpReady() {
+			amqpStatus = "ok"
+		} else {
+			// Sync gRPC endpoints remain healthy while the async RabbitMQ consumer reconnects.
+			amqpStatus = "degraded"
+		}
+	}
+
 	redisStatus := h.checkRedisCached(r.Context())
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]string{
-		"status": "ready",
-		"gemini": "ok",
-		"redis":  redisStatus,
+		"status":   "ready",
+		"gemini":   "ok",
+		"redis":    redisStatus,
+		"rabbitmq": amqpStatus,
 	})
 }
 
@@ -74,7 +91,6 @@ func (h *HealthHandler) checkRedisCached(ctx context.Context) string {
 	defer cancel()
 	status := "ok"
 	if err := h.redisPing(pingCtx); err != nil {
-		// Rate limiter fails open to local limiter so pods stay ready during Upstash blips.
 		status = "degraded"
 	}
 

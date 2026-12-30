@@ -133,7 +133,7 @@ Source of truth for existing behavior: `/Users/baremetals/Desktop/projects/disca
 | 9 | `opportunities` | `opportunities-service` | Go | ⬜ **Planned** | Job/opportunity catalog, search, filtering, feed |
 | 10 | `job_application` | `opportunities-service` | Go | ⬜ **Planned** | Applications lifecycle, status tracking, async events |
 | 11 | `bookmark` | `opportunities-service` | Go | ⬜ **Planned** | Saved/bookmarked opportunities per user |
-| 12a | `ai` (Platform Engine) | `ai-gateway` + `packages/aiclient` | Go | 🟡 **In Progress (`003A`)** | Centralized Gemini Developer API gateway (`discareer.ai.v1`, JSON Schema enforcement, circuit breaker, single-key Redis priority limiter, OTel metrics); `003B` adds bidi `StreamChat` & RabbitMQ `ai.jobs` |
+| 12a | `ai` (Platform Engine) | `ai-gateway` + `packages/aiclient` | Go | ✅ **Done (`003A` + `003B`)** | Centralized Gemini Developer API gateway (`discareer.ai.v1`, `GenerateText`, `GenerateStructured`, bidi `StreamChat` w/ parallel `ToolCallBatch` + Hexagonal `ThoughtSignature`, durable RabbitMQ `ai.jobs`/`ai.jobs.retry`/`ai.jobs.dlq` w/ 2-phase Redis idempotency, OTel LLM metrics) |
 | 12b | `ai` (Chat & Autofill) | `chat-service` | Go | ⬜ **Planned** | Decoupled product service owning `conversations`/`messages`, modes, SSE HTTP & tools — consumes `packages/aiclient` |
 | 13 | `videos` | `content-service` | Go | ⬜ **Planned** | Video catalog, playback metadata, feeds |
 | 14 | `resources` | `content-service` | Go | ⬜ **Planned** | Career guides, learning resources |
