@@ -108,6 +108,14 @@ func (p *Publisher) PublishUserRegistered(ctx context.Context, evt events.UserRe
 	return p.publish(ctx, events.EventUserRegistered, evt)
 }
 
+func (p *Publisher) PublishUserDeleted(ctx context.Context, evt events.UserDeleted) error {
+	return p.publish(ctx, events.EventUserDeleted, evt)
+}
+
+func (p *Publisher) PublishLifecycleEmailRequested(ctx context.Context, evt events.LifecycleEmailRequested) error {
+	return p.publish(ctx, events.EventLifecycleEmailRequested, evt)
+}
+
 func (p *Publisher) publish(ctx context.Context, eventType string, payload any) error {
 	tracer := otel.Tracer("core-api/event-bus")
 	ctx, span := tracer.Start(ctx, "eventbus.publish "+eventType,

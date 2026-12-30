@@ -43,7 +43,8 @@ if [ -n "${DEV_SMOKE_EMAIL:-}" ]; then
     echo "Failed to mint dev token for DEV_SMOKE_EMAIL" >&2
     exit 1
   fi
-  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/users/me" | jq '{id, email, subscriptionStatus}'
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/users/me" | jq '.data | {id, email, subscriptionStatus, profileId}'
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/users/me/details/completion-status" | jq '.data | {progress, taskCount: (.tasks | length)}'
   curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/subscription/status" | jq '{userId, isPro, status, provider}'
 else
   echo "=== 3. Skipping Envoy JWT check (export DEV_SMOKE_EMAIL to enable) ==="

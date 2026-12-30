@@ -1,9 +1,30 @@
 {
-  "email": "daniel@discareer.co.uk",
-  "firebaseId": "fb_uid_1",
-  "firstName": "Daniel",
-  "id": 1,
-  "lastName": "Asante",
-  "servedByPod": "<dynamic:string>",
-  "subscriptionStatus": "PRO"
+  "data": {
+    "avatar": null,
+    "bio": null,
+    "createdAt": 1735516800,
+    "device": null,
+    "email": "daniel@discareer.co.uk",
+    "firebaseId": "fb_uid_1",
+    "firstName": "Daniel",
+    "fullName": "Daniel Asante",
+    "hasTakenQuestionnaire": false,
+    "hasUserOnboarded": false,
+    "id": 1,
+    "lastName": "Asante",
+    "profileId": 101,
+    "provider": "system_email_firebase",
+    "questionnaireMetaData": null,
+    "role": "user",
+    "selectedCareerPaths": [],
+    "selectedInterests": [],
+    "status": "active",
+    "stripeCustomerId": "cus_seed_1",
+    "subscriptionStatus": "pro",
+    "updatedAt": 1735516800,
+    "userAiName": null,
+    "userMetadata": {}
+  },
+  "message": "Request was successful.",
+  "statusCode": 200
 }

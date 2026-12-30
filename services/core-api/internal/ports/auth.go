@@ -35,10 +35,14 @@ type IdentityProvider interface {
 	VerifyIDToken(ctx context.Context, idToken string) (*VerifiedIdentity, error)
 	EnsureUser(ctx context.Context, email, displayName string) (string, error)
 	EnableUser(ctx context.Context, firebaseUID string) error
+	DisableUser(ctx context.Context, firebaseUID string) error
+	UpdateEmail(ctx context.Context, firebaseUID, newEmail string) error
 	IssueDevIDToken(ctx context.Context, firebaseUID string) (*AuthTokens, error)
 }
 
 type EventPublisher interface {
 	PublishLoginOTPRequested(ctx context.Context, evt events.LoginOTPRequested) error
 	PublishUserRegistered(ctx context.Context, evt events.UserRegistered) error
+	PublishUserDeleted(ctx context.Context, evt events.UserDeleted) error
+	PublishLifecycleEmailRequested(ctx context.Context, evt events.LifecycleEmailRequested) error
 }

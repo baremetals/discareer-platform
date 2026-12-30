@@ -9,8 +9,9 @@ import (
 )
 
 type DependencyCheck struct {
-	Name string
-	Ping func(ctx context.Context) error
+	Name     string
+	Ping     func(ctx context.Context) error
+	Optional bool
 }
 
 type HealthHandler struct {
@@ -18,10 +19,11 @@ type HealthHandler struct {
 	checks      []DependencyCheck
 	cacheTTL    time.Duration
 
-	mu        sync.Mutex
-	checkedAt time.Time
-	lastOK    bool
-	lastError map[string]string
+	mu           sync.Mutex
+	checkedAt    time.Time
+	lastOK       bool
+	lastError    map[string]string
+	lastDegraded map[string]string
 }
 
 func NewHealthHandler(serviceName string, checks ...DependencyCheck) *HealthHandler {
@@ -51,17 +53,23 @@ func (h *HealthHandler) readyz(w http.ResponseWriter, r *http.Request) {
 	if time.Since(h.checkedAt) < h.cacheTTL {
 		ok := h.lastOK
 		errs := h.lastError
+		degraded := h.lastDegraded
 		h.mu.Unlock()
-		h.respondReady(w, ok, errs)
+		h.respondReady(w, ok, errs, degraded)
 		return
 	}
 	h.mu.Unlock()
 
 	failures := make(map[string]string)
+	degraded := make(map[string]string)
 	for _, check := range h.checks {
 		pingCtx, cancel := context.WithTimeout(r.Context(), 1500*time.Millisecond)
 		if err := check.Ping(pingCtx); err != nil {
-			failures[check.Name] = "unavailable"
+			if check.Optional {
+				degraded[check.Name] = "unavailable"
+			} else {
+				failures[check.Name] = "unavailable"
+			}
 		}
 		cancel()
 	}
@@ -71,19 +79,33 @@ func (h *HealthHandler) readyz(w http.ResponseWriter, r *http.Request) {
 	h.checkedAt = time.Now()
 	h.lastOK = ok
 	h.lastError = failures
+	h.lastDegraded = degraded
 	h.mu.Unlock()
 
-	h.respondReady(w, ok, failures)
+	h.respondReady(w, ok, failures, degraded)
 }
 
-func (h *HealthHandler) respondReady(w http.ResponseWriter, ok bool, failures map[string]string) {
+func (h *HealthHandler) respondReady(w http.ResponseWriter, ok bool, failures, degraded map[string]string) {
 	host, _ := os.Hostname()
 	if !ok {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+		payload := map[string]any{
 			"status":   "not_ready",
 			"service":  h.serviceName,
 			"pod":      host,
 			"failures": failures,
+		}
+		if len(degraded) > 0 {
+			payload["degraded"] = degraded
+		}
+		writeJSON(w, http.StatusServiceUnavailable, payload)
+		return
+	}
+	if len(degraded) > 0 {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":   "degraded",
+			"service":  h.serviceName,
+			"pod":      host,
+			"degraded": degraded,
 		})
 		return
 	}

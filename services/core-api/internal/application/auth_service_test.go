@@ -88,9 +88,14 @@ func (f *fakeOTPStore) DeletePending(_ context.Context, prefix, email string) er
 }
 
 type fakeIdentity struct {
-	enabledUIDs []string
-	failEnable  bool
-	tokens      map[string]*ports.VerifiedIdentity
+	mu            sync.Mutex
+	enabledUIDs   []string
+	disabledUIDs  []string
+	updatedEmails map[string]string
+	failEnable    bool
+	failDisable   bool
+	failEmail     bool
+	tokens        map[string]*ports.VerifiedIdentity
 }
 
 func newFakeIdentity() *fakeIdentity {
@@ -119,10 +124,33 @@ func (f *fakeIdentity) EnsureUser(_ context.Context, email, _ string) (string, e
 	return "fb_new_" + email, nil
 }
 func (f *fakeIdentity) EnableUser(_ context.Context, uid string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.failEnable {
 		return errors.New("firebase transiently unavailable")
 	}
 	f.enabledUIDs = append(f.enabledUIDs, uid)
+	return nil
+}
+func (f *fakeIdentity) DisableUser(_ context.Context, uid string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failDisable {
+		return errors.New("firebase disable unavailable")
+	}
+	f.disabledUIDs = append(f.disabledUIDs, uid)
+	return nil
+}
+func (f *fakeIdentity) UpdateEmail(_ context.Context, uid, newEmail string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failEmail {
+		return errors.New("firebase rejected email")
+	}
+	if f.updatedEmails == nil {
+		f.updatedEmails = map[string]string{}
+	}
+	f.updatedEmails[uid] = newEmail
 	return nil
 }
 func (f *fakeIdentity) IssueDevIDToken(_ context.Context, uid string) (*ports.AuthTokens, error) {
@@ -130,9 +158,11 @@ func (f *fakeIdentity) IssueDevIDToken(_ context.Context, uid string) (*ports.Au
 }
 
 type fakePublisher struct {
-	mu         sync.Mutex
-	otps       []events.LoginOTPRequested
-	registered []events.UserRegistered
+	mu              sync.Mutex
+	otps            []events.LoginOTPRequested
+	registered      []events.UserRegistered
+	deleted         []events.UserDeleted
+	lifecycleEmails []events.LifecycleEmailRequested
 }
 
 func (p *fakePublisher) PublishLoginOTPRequested(_ context.Context, evt events.LoginOTPRequested) error {
@@ -146,6 +176,20 @@ func (p *fakePublisher) PublishUserRegistered(_ context.Context, evt events.User
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.registered = append(p.registered, evt)
+	return nil
+}
+
+func (p *fakePublisher) PublishUserDeleted(_ context.Context, evt events.UserDeleted) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.deleted = append(p.deleted, evt)
+	return nil
+}
+
+func (p *fakePublisher) PublishLifecycleEmailRequested(_ context.Context, evt events.LifecycleEmailRequested) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.lifecycleEmails = append(p.lifecycleEmails, evt)
 	return nil
 }
 
