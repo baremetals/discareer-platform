@@ -381,7 +381,7 @@ func TestAuthService_OnboardingPolicyEmitsTrialEventAndNormalizesMetadata(t *tes
 	if u.SubscriptionStatus != "free" {
 		t.Fatalf("expected initial DB status 'free' (async flip via 006B), got %q", u.SubscriptionStatus)
 	}
-	if len(pub.registered) != 1 || pub.registered[0].TrialDays != 14 || pub.registered[0].TrialProductID != domain.OnboardingTrialProductID {
+	if len(pub.registered) != 1 || pub.registered[0].FirebaseID == "" || pub.registered[0].TrialDays != 14 || pub.registered[0].TrialProductID != domain.OnboardingTrialProductID {
 		t.Fatalf("expected UserRegistered with TrialDays=14, got %+v", pub.registered)
 	}
 
@@ -409,7 +409,7 @@ func TestAuthService_OnboardingPolicyEmitsTrialEventAndNormalizesMetadata(t *tes
 	if socialUser.UserMetadata["onboarding_channel"] != "uk_visa_promo" || socialUser.UserMetadata["onboarding_intent"] != "skilled_worker" {
 		t.Fatalf("unexpected social user_metadata: %+v", socialUser.UserMetadata)
 	}
-	if len(pub.registered) != 2 || pub.registered[1].TrialDays != 14 || pub.registered[1].TrialProductID != domain.OnboardingTrialProductID {
+	if len(pub.registered) != 2 || pub.registered[1].FirebaseID != "fb_social_trial" || pub.registered[1].TrialDays != 14 || pub.registered[1].TrialProductID != domain.OnboardingTrialProductID {
 		t.Fatalf("expected 2nd UserRegistered with TrialDays=14, got %+v", pub.registered)
 	}
 

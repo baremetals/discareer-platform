@@ -28,11 +28,16 @@ trap cleanup EXIT
 echo "=== 1. Checking local kind cluster ($KCTX) ==="
 kubectl --context "$KCTX" get pods -n discareer
 
-echo "=== 2. Checking worker-service /readyz ==="
+echo "=== 2. Checking worker-service /readyz & Envoy JWT protection ==="
 kubectl --context "$KCTX" port-forward -n discareer deploy/worker-service 18002:8002 >/tmp/smoke-worker-pf.log 2>&1 &
 PIDS+=("$!")
 sleep 2
 curl -fsS http://localhost:18002/readyz && echo ""
+NOTIF_401=$(curl -s -o /dev/null -w "%{http_code}" "$GATEWAY_URL/api/notifications")
+if [ "$NOTIF_401" != "401" ]; then
+  echo "Expected HTTP 401 without JWT on /api/notifications, got $NOTIF_401" >&2
+  exit 1
+fi
 
 if [ -n "${DEV_SMOKE_EMAIL:-}" ]; then
   echo "=== 3. Checking core-api + billing-service via Envoy Gateway ($GATEWAY_URL) ==="
@@ -50,6 +55,17 @@ if [ -n "${DEV_SMOKE_EMAIL:-}" ]; then
   curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/subscription/subscription-status" | jq '.data | {isPro, subscriptionStatus, trialEligible, provider}'
   curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/subscription/subscription-history" | jq '{statusCode, count: (.data | length)}'
   curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/subscription/invoices" | jq '{statusCode, message, count: (.data | length)}'
+  NOTIF_CODE=$(curl -s -o /tmp/smoke-notif.json -w "%{http_code}" -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/notifications")
+  if [ "$NOTIF_CODE" = "200" ]; then
+    jq '{statusCode, message, count: (.data | length)}' /tmp/smoke-notif.json
+  elif [ "$NOTIF_CODE" = "503" ]; then
+    echo "worker-service /api/notifications returned 503 (degraded: worker-service-firebase-admin-json not provisioned yet)"
+  else
+    echo "Unexpected HTTP $NOTIF_CODE from /api/notifications" >&2
+    cat /tmp/smoke-notif.json >&2
+    exit 1
+  fi
+  rm -f /tmp/smoke-notif.json
 else
   echo "=== 3. Skipping Envoy JWT check (export DEV_SMOKE_EMAIL to enable) ==="
 fi

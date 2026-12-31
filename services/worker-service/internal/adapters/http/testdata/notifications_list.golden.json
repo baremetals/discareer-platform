@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "active": true,
+      "createdAt": 1735689600,
+      "id": "notif-1",
+      "itemId": "job-42",
+      "logoUrl": "https://cdn.discareer.co.uk/logo.png",
+      "message": "Your profile matched a Go Backend role.",
+      "primaryButtonText": "View Role",
+      "read": false,
+      "secondaryButtonText": null,
+      "title": "New Job Match",
+      "type": "job_match",
+      "userId": "fb-uid-1"
+    }
+  ],
+  "message": "Success",
+  "statusCode": 200
+}

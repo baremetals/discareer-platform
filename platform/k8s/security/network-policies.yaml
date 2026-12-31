@@ -9,7 +9,7 @@ spec:
   policyTypes:
     - Ingress
 ---
-# 2. Allow ONLY Envoy Gateway pods to reach HTTP ports (8000, 8001)
+# 2. Allow ONLY Envoy Gateway pods to reach HTTP ports (8000, 8001, 8002, 8004)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -29,6 +29,8 @@ spec:
           port: 8000
         - protocol: TCP
           port: 8001
+        - protocol: TCP
+          port: 8002
         - protocol: TCP
           port: 8004
 ---

@@ -68,6 +68,7 @@ jobs:
               - 'services/worker-service/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+              - 'packages/cms/**'
               - 'packages/testkit/**'
             svc_ai_gateway:
               - 'services/ai-gateway/**'

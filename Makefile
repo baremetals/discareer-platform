@@ -59,6 +59,7 @@ deploy-worker:
 	docker build -f services/worker-service/Dockerfile -t discareer/worker-service:local .
 	kind load docker-image discareer/worker-service:local --name $(CLUSTER_NAME)
 	kubectl apply -k services/worker-service/deploy/overlays/local
+	kubectl apply -f platform/k8s/security/firebase-jwt-policy.yaml -f platform/k8s/security/rate-limit-policy.yaml -f platform/k8s/security/network-policies.yaml
 	kubectl rollout restart deployment/worker-service -n discareer
 	kubectl rollout status deployment/worker-service -n discareer
 

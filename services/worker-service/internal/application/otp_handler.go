@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -21,6 +22,7 @@ const MaxDeliveryAttempts = 3
 
 type OTPNotificationHandler struct {
 	sender       ports.EmailSender
+	inAppSvc     *InAppNotificationService
 	retryBackoff time.Duration
 	nowFn        func() time.Time
 }
@@ -35,6 +37,11 @@ func NewOTPNotificationHandler(sender ports.EmailSender) *OTPNotificationHandler
 
 func (h *OTPNotificationHandler) WithRetryBackoff(d time.Duration) *OTPNotificationHandler {
 	h.retryBackoff = d
+	return h
+}
+
+func (h *OTPNotificationHandler) WithInAppService(svc *InAppNotificationService) *OTPNotificationHandler {
+	h.inAppSvc = svc
 	return h
 }
 
@@ -61,6 +68,8 @@ func (h *OTPNotificationHandler) Handle(ctx context.Context, env events.Envelope
 		return h.handleWelcome(ctx, span, env)
 	case events.EventLifecycleEmailRequested:
 		return h.handleLifecycle(ctx, span, env)
+	case events.EventInAppNotificationRequested:
+		return h.handleInAppNotification(ctx, span, env)
 	default:
 		err := fmt.Errorf("%w: unsupported event type %q", domain.ErrPermanentFailure, env.EventType)
 		span.RecordError(err)
@@ -123,12 +132,57 @@ func (h *OTPNotificationHandler) handleWelcome(ctx context.Context, span trace.S
 		span.RecordError(err)
 		return err
 	}
-	return h.withRetries(ctx, span, env, func() error {
+	if err := h.withRetries(ctx, span, env, func() error {
 		return h.sender.SendWelcome(ctx, domain.WelcomeEmail{
 			ToEmail:   payload.Email,
 			FirstName: payload.FirstName,
 		})
-	})
+	}); err != nil {
+		return err
+	}
+
+	// Best-effort welcome in-app notification after Welcome email succeeds so retries never duplicate emails.
+	if h.inAppSvc != nil && strings.TrimSpace(payload.FirebaseID) != "" {
+		firstName := strings.TrimSpace(payload.FirstName)
+		if firstName == "" {
+			firstName = "there"
+		}
+		welcomeEvt := events.InAppNotificationRequested{
+			TemplateKey:         "welcome_user",
+			RecipientFirebaseID: payload.FirebaseID,
+			Variables:           map[string]string{"first_name": firstName},
+			IdempotencyKey:      "welcome-" + payload.FirebaseID,
+		}
+		if err := h.inAppSvc.SendTemplatedNotification(ctx, welcomeEvt); err != nil {
+			slog.Warn("best-effort welcome in-app notification failed",
+				"event_id", env.EventID,
+				"request_id", env.RequestID,
+				"trace_id", span.SpanContext().TraceID().String(),
+				"err", err,
+			)
+		}
+	}
+	return nil
+}
+
+func (h *OTPNotificationHandler) handleInAppNotification(ctx context.Context, span trace.Span, env events.Envelope) error {
+	var payload events.InAppNotificationRequested
+	if err := json.Unmarshal(env.Payload, &payload); err != nil {
+		err = fmt.Errorf("%w: decode in-app notification payload: %v", domain.ErrPermanentFailure, err)
+		span.RecordError(err)
+		return err
+	}
+	if h.inAppSvc == nil {
+		err := fmt.Errorf("%w: in-app notification service not configured", domain.ErrTransientFailure)
+		span.RecordError(err)
+		return err
+	}
+	// Single attempt per delivery: broker delayed .retry queue owns retry scheduling (no withRetries amplification).
+	if err := h.inAppSvc.SendTemplatedNotification(ctx, payload); err != nil {
+		span.RecordError(err)
+		return err
+	}
+	return nil
 }
 
 func (h *OTPNotificationHandler) handleLifecycle(ctx context.Context, span trace.Span, env events.Envelope) error {

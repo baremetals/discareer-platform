@@ -62,7 +62,7 @@ func TestClient_AllNineQueriesAndParamEncoding(t *testing.T) {
 			})
 		case strings.Contains(q, `_type == "notificationTemplate"`):
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"result": map[string]any{"_id": "nt_1", "key": "welcome_user", "title": "Welcome", "body": "Hi {{first_name}}"},
+				"result": map[string]any{"_id": "nt_1", "key": "welcome_user", "type": "system", "title": "Welcome", "body": "Hi {{first_name}}", "messageTemplate": "Welcome to discareer, {first_name}!", "primaryButtonText": "Explore", "secondaryButtonText": "Dismiss"},
 			})
 		case strings.Contains(q, `_type == "assessmentQuestion"`):
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -122,7 +122,9 @@ func TestClient_AllNineQueriesAndParamEncoding(t *testing.T) {
 	}
 
 	tmpl, err := c.GetNotificationTemplate(ctx, "welcome_user")
-	if err != nil || tmpl == nil || tmpl.Title != "Welcome" {
+	if err != nil || tmpl == nil || tmpl.Title != "Welcome" || tmpl.Body != "Hi {{first_name}}" ||
+		tmpl.Type != "system" || tmpl.MessageTemplate != "Welcome to discareer, {first_name}!" ||
+		tmpl.PrimaryButtonText != "Explore" || tmpl.SecondaryButtonText != "Dismiss" || tmpl.Raw["key"] != "welcome_user" {
 		t.Fatalf("GetNotificationTemplate: %+v, err=%v", tmpl, err)
 	}
 

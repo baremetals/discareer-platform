@@ -42,10 +42,14 @@ type TierConfig struct {
 }
 
 type NotificationTemplate struct {
-	Key   string         `json:"key"`
-	Title string         `json:"title"`
-	Body  string         `json:"body"`
-	Raw   map[string]any `json:"-"`
+	Key                 string         `json:"key"`
+	Type                string         `json:"type"`
+	Title               string         `json:"title"`
+	Body                string         `json:"body"`
+	MessageTemplate     string         `json:"messageTemplate"`
+	PrimaryButtonText   string         `json:"primaryButtonText"`
+	SecondaryButtonText string         `json:"secondaryButtonText"`
+	Raw                 map[string]any `json:"-"`
 }
 
 type AssessmentOption struct {

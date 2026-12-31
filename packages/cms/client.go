@@ -235,11 +235,23 @@ func (c *Client) GetNotificationTemplate(ctx context.Context, key string) (*Noti
 	if s, ok := sanitized["key"].(string); ok {
 		out.Key = s
 	}
+	if s, ok := sanitized["type"].(string); ok {
+		out.Type = s
+	}
 	if s, ok := sanitized["title"].(string); ok {
 		out.Title = s
 	}
 	if s, ok := sanitized["body"].(string); ok {
 		out.Body = s
+	}
+	if s, ok := sanitized["messageTemplate"].(string); ok {
+		out.MessageTemplate = s
+	}
+	if s, ok := sanitized["primaryButtonText"].(string); ok {
+		out.PrimaryButtonText = s
+	}
+	if s, ok := sanitized["secondaryButtonText"].(string); ok {
+		out.SecondaryButtonText = s
 	}
 	return out, nil
 }

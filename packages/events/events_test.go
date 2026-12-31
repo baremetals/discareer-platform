@@ -135,3 +135,24 @@ func TestUserRegistered_TrialFieldsBackwardsCompatible(t *testing.T) {
 		t.Fatalf("unexpected decoded trial payload: %+v", decoded)
 	}
 }
+
+func TestInAppNotificationRequested_EnvelopeRoundTrip(t *testing.T) {
+	env, err := events.NewEnvelope(events.EventInAppNotificationRequested, "req-inapp-1", events.InAppNotificationRequested{
+		TemplateKey:         "welcome_user",
+		RecipientFirebaseID: "fb_uid_1",
+		Variables:           map[string]string{"first_name": "Ada"},
+		RelatedItemID:       "item_42",
+		RelatedItemType:     "recommendation",
+		IdempotencyKey:      "welcome-fb_uid_1",
+	})
+	if err != nil {
+		t.Fatalf("NewEnvelope: %v", err)
+	}
+	var decoded events.InAppNotificationRequested
+	if err := json.Unmarshal(env.Payload, &decoded); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if env.EventType != events.EventInAppNotificationRequested || decoded.TemplateKey != "welcome_user" || decoded.RecipientFirebaseID != "fb_uid_1" || decoded.IdempotencyKey != "welcome-fb_uid_1" {
+		t.Fatalf("unexpected decoded payload: %+v", decoded)
+	}
+}

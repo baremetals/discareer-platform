@@ -184,9 +184,10 @@ func (s *AuthService) VerifyRegistrationOTP(ctx context.Context, email, code str
 
 	if s.publisher != nil {
 		regEvt := events.UserRegistered{
-			UserID:    created.ID,
-			Email:     created.Email,
-			FirstName: created.FirstName,
+			UserID:     created.ID,
+			FirebaseID: created.FirebaseID,
+			Email:      created.Email,
+			FirstName:  created.FirstName,
 		}
 		if strings.EqualFold(pending.InitialSubscriptionStatus, "TRIAL") && pending.TrialDurationDays > 0 {
 			regEvt.TrialDays = pending.TrialDurationDays
@@ -389,9 +390,10 @@ func (s *AuthService) ProviderLogin(ctx context.Context, in ProviderLoginInput) 
 
 	if s.publisher != nil {
 		regEvt := events.UserRegistered{
-			UserID:    created.ID,
-			Email:     created.Email,
-			FirstName: created.FirstName,
+			UserID:     created.ID,
+			FirebaseID: created.FirebaseID,
+			Email:      created.Email,
+			FirstName:  created.FirstName,
 		}
 		if strings.EqualFold(policy.Status, "TRIAL") && policy.TrialDays > 0 {
 			regEvt.TrialDays = policy.TrialDays

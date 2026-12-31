@@ -8,6 +8,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: core-api-route
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: worker-service-route
   rateLimit:
     type: Local
     local:

@@ -4,6 +4,7 @@ ARG TARGETARCH
 ENV GOTOOLCHAIN=auto
 WORKDIR /workspace
 
+COPY packages/cms ./packages/cms
 COPY packages/events ./packages/events
 COPY packages/observability ./packages/observability
 COPY packages/testkit/go.mod packages/testkit/go.sum ./packages/testkit/

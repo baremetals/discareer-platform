@@ -52,9 +52,8 @@
    - `/api/users/me` & `/api/users/{id}` with IDOR ownership enforcement (`401`/`403`).
 2. **`services/billing-service` (Go Hexagonal · `:8001` REST · 2 replicas)**
    - `GET /api/subscription/status`: calls `core-api` over gRPC (`round_robin`, `2s` deadline), queries real Postgres `subscriptions` table with cross-platform Pro fallback (`STRIPE`/`LOCAL`), maps upstream gRPC failures to `502` vs. local DB failures to `500`.
-3. **`services/worker-service` (Go Hexagonal · `:8002` health · 2 replicas)**
-   - Multi-queue RabbitMQ consumer (`prefetchCount = 1`, hostname consumer tag, per-session reconnect cancel context, detached `15s` `msgCtx` + `16s` graceful drain).
-   - Embedded XSS-safe branded `discareer` HTML templates (`otp_magic_link.html`, `welcome_dark.html`, `lifecycle_email.html`) delivered live via Brevo REST API (`4xx` permanent → DLQ, `5xx`/network → retry).
+3. **`services/worker-service` (Go Hexagonal · `:8002` REST + health · 2 replicas)**
+   - Unified Messaging & Notifications service: multi-queue RabbitMQ consumer (`notifications.otp`, `notifications.emails`, `notifications.in_app` + confirm-verified delayed `.retry` + `.dlq`), embedded XSS-safe branded `discareer` Brevo emails, Sanity-templated idempotent Firestore in-app notifications (`packages/cms` + `welcome_user` on registration), and 4 JWT-protected `/api/notifications/*` REST endpoints behind Envoy Gateway (`firebase-jwt-auth` + `api-rate-limit`).
 4. **`services/ai-gateway` (Go Hexagonal · `:50052` internal gRPC + `:8003` health · 2 replicas) + `packages/aiclient`**
    - Centralized internal-only Gemini Developer API gateway (`discareer.ai.v1`, ADR 005): `GenerateText`, `GenerateStructured` (native `ResponseJsonSchema` + server validation + single auto-repair retry), bidirectional `StreamChat` (parallel `ToolCallBatch` + Hexagonal `ThoughtSignature`), durable RabbitMQ async pipeline (`ai.jobs`/`ai.jobs.retry`/`ai.jobs.dlq`) with 2-phase Redis idempotency, single-key Redis priority RPM limiter, per-model circuit breaker, and OTel LLM metrics.
 
@@ -140,7 +139,7 @@ Source of truth for existing behavior: `/Users/baremetals/Desktop/projects/disca
 | 3 | `user_profile` | `core-api` | Go | ✅ **Done (`005B`)** | All 13 `/api/profile/*` endpoints (master CRUD, CV versions, AI CV parse/rewrite via `packages/aiclient`, `core-api-ai-route` `45s` timeout, caller-scoped Firebase Storage IDOR check, `TierConfigChecker`) + `GET/PATCH /api/users/me/autofill-profile` |
 | 4 | `regulatory` | `opportunities-service` | Go | ⬜ **Planned** | UK Home Office Licensed Visa Sponsor Register (`/api/regulatory` + gRPC `CheckUKSponsor`) |
 | 5 | `billing` | `billing-service` | Go | 🟡 **Partial (`006A` Done)** | All 6 JWT REST routes, Stripe Checkout/Portal/Invoices, `:50053` `CheckEntitlement` gRPC + live Sanity `tierConfig`/`Billing Plans` (`007A`) done; `006B` adds RevenueCat webhook + RabbitMQ consumers (`billing.webhooks.revenuecat`, `billing.user-deleted`, `billing.user-registered`) |
-| 6 | `notification` | `worker-service` (+ `core-api` prefs) | Go | 🟡 **Partial** | Branded Brevo OTP/Welcome/Lifecycle emails live; migrate push/in-app notifications & notification preferences |
+| 6 | `notification` | `worker-service` (+ `core-api` prefs) | Go | ✅ **Done (`008`)** | Unified Messaging & Notifications: Brevo OTP/Welcome/Lifecycle emails + 4 JWT-protected `/api/notifications/*` Firestore REST routes + `notifications.in_app` RabbitMQ consumer (Sanity templates via `packages/cms`, confirm-verified `.retry` + `.dlq`, idempotent `welcome_user` on `auth.user.registered`) |
 | 7 | `assessment` | `assessment-service` | Go | ⬜ **Planned** | DISC / career assessments, scoring engine, results history |
 | 8 | `recommendation` | `assessment-service` (or `ai-service`) | Go / Python | ⬜ **Planned** | Career & opportunity recommendations derived from assessments + profile |
 | 9 | `opportunities` | `opportunities-service` | Go | ⬜ **Planned** | Job/opportunity catalog, search, filtering, feed |

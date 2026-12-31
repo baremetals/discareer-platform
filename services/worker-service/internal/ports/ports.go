@@ -20,3 +20,16 @@ type EventConsumer interface {
 	Ping(ctx context.Context) error
 	Close() error
 }
+
+type InAppNotificationStore interface {
+	ListByFirebaseID(ctx context.Context, firebaseID string, limit int, unreadOnly bool) ([]domain.InAppNotification, error)
+	MarkRead(ctx context.Context, notificationID, firebaseID string) error
+	MarkManyRead(ctx context.Context, firebaseID string, notificationIDs []string) (int, error)
+	Delete(ctx context.Context, notificationID, firebaseID string) error
+	Create(ctx context.Context, input domain.CreateInAppInput) (string, error)
+	Ping(ctx context.Context) error
+}
+
+type NotificationTemplateProvider interface {
+	GetTemplate(ctx context.Context, key string) (*domain.NotificationTemplate, error)
+}
