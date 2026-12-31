@@ -29,6 +29,8 @@ spec:
           env:
             - name: AI_GATEWAY_ADDR
               value: "dns:///ai-gateway-grpc.discareer.svc.cluster.local:50052"
+            - name: BILLING_SERVICE_GRPC_TARGET
+              value: "dns:///billing-service-grpc.discareer.svc.cluster.local:50053"
           securityContext:
             runAsNonRoot: true
             runAsUser: 65532

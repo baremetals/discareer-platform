@@ -32,7 +32,7 @@ func (c *TierConfigChecker) Check(ctx context.Context, user *domain.User, featur
 	switch featureKey {
 	case domain.FeatureCVAIRewrite, domain.FeatureCVFileUpload:
 		if !isPro {
-			return domain.EntitlementError{
+			return &domain.EntitlementError{
 				Feature: featureKey,
 				Message: fmt.Sprintf("'%s' requires a Pro subscription. Please upgrade your plan.", featureKey),
 			}
@@ -47,14 +47,14 @@ func (c *TierConfigChecker) Check(ctx context.Context, user *domain.User, featur
 			return err
 		}
 		if count >= freeCVVersionsLimit {
-			return domain.EntitlementError{
+			return &domain.EntitlementError{
 				Feature: featureKey,
 				Message: fmt.Sprintf("You have reached your %s limit (%d). Please upgrade your plan.", featureKey, freeCVVersionsLimit),
 			}
 		}
 		return nil
 	default:
-		return domain.EntitlementError{
+		return &domain.EntitlementError{
 			Feature: featureKey,
 			Message: fmt.Sprintf("Feature '%s' is not configured.", featureKey),
 		}

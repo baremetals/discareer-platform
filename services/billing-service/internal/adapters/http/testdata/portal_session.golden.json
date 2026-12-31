@@ -1,0 +1,7 @@
+{
+  "data": {
+    "url": "https://billing.stripe.com/p/session/bps_test_123"
+  },
+  "message": "Success",
+  "statusCode": 200
+}

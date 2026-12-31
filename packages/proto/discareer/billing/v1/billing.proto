@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package discareer.billing.v1;
+
+import "discareer/core/v1/user.proto";
+
+enum EntitlementDenialReason {
+  ENTITLEMENT_DENIAL_REASON_UNSPECIFIED = 0;
+  ENTITLEMENT_DENIAL_REASON_PRO_REQUIRED = 1;
+  ENTITLEMENT_DENIAL_REASON_LIMIT_REACHED = 2;
+  ENTITLEMENT_DENIAL_REASON_UNCONFIGURED = 3;
+}
+
+message CheckEntitlementRequest {
+  int64 user_id = 1;
+  string firebase_id = 2;
+  string feature_key = 3;
+  int32 current_usage = 4;
+  // Optional: caller-supplied already-loaded subscription status to avoid circular core-api callback RPC.
+  // When UNSPECIFIED, billing-service falls back to core-api GetUserByFirebaseId.
+  discareer.core.v1.SubscriptionStatus current_status = 5;
+}
+
+message CheckEntitlementResponse {
+  bool allowed = 1;
+  EntitlementDenialReason denial_reason = 2;
+  int32 limit = 3;
+  string message = 4;
+  discareer.core.v1.SubscriptionStatus effective_status = 5;
+}
+
+service BillingService {
+  rpc CheckEntitlement(CheckEntitlementRequest) returns (CheckEntitlementResponse);
+}

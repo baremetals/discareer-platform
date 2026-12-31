@@ -123,7 +123,22 @@ func main() {
 	logDevOTP := os.Getenv("LOG_DEV_OTP") == "true"
 	enableDevToken := os.Getenv("ENABLE_DEV_TOKEN") == "true"
 	profileRepo := postgres.NewProfileRepo(repo)
-	entitlementChecker := entitlement.NewTierConfigChecker(profileRepo)
+	billingTarget := strings.TrimSpace(os.Getenv("BILLING_SERVICE_GRPC_TARGET"))
+	if billingTarget == "" {
+		billingTarget = "dns:///billing-service-grpc.discareer.svc.cluster.local:50053"
+	}
+	billingChecker, err := entitlement.NewBillingGRPCChecker(billingTarget, profileRepo)
+	if err != nil {
+		_ = bus.Close()
+		if aiClient != nil {
+			_ = aiClient.Close()
+		}
+		_ = otpStore.Close()
+		repo.Close()
+		logger.Error("failed to init billing-service gRPC client", "err", err)
+		os.Exit(1)
+	}
+	entitlementChecker := billingChecker
 
 	authSvc := application.NewAuthService(repo, otpStore, identityProvider, bus, domainURL, logDevOTP)
 	userSvc := application.NewUserService(repo, repo, identityProvider, bus, os.Getenv("ADMIN_ALERT_EMAIL"))
@@ -147,7 +162,7 @@ func main() {
 		os.Exit(1)
 	}
 	grpcServer := grpc.NewServer(observability.GRPCServerOptions("core-api")...)
-	corev1.RegisterUserServiceServer(grpcServer, grpcadapter.NewUserServer(repo))
+	corev1.RegisterUserServiceServer(grpcServer, grpcadapter.NewUserServer(repo, profileRepo, profileRepo))
 	if os.Getenv("ENABLE_GRPC_REFLECTION") == "true" {
 		reflection.Register(grpcServer)
 	}
@@ -222,6 +237,9 @@ func main() {
 		logger.Warn("completion consumer drain timed out")
 	}
 
+	if billingChecker != nil {
+		_ = billingChecker.Close()
+	}
 	if aiClient != nil {
 		_ = aiClient.Close()
 	}

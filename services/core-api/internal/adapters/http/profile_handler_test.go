@@ -2,6 +2,7 @@ package httpadapter_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -221,5 +222,40 @@ func TestProfileHandler_URLValidationAndClearOnCVVersionUpdate(t *testing.T) {
 	}
 	if _, stillPresent := env.Data["linkedinUrl"]; stillPresent {
 		t.Fatalf("expected linkedinUrl cleared/omitted after empty string update, got %v", env.Data["linkedinUrl"])
+	}
+}
+
+type failingEntitlementChecker struct {
+	err error
+}
+
+func (f failingEntitlementChecker) Check(_ context.Context, _ *domain.User, _ string) error {
+	return f.err
+}
+
+func TestProfileHandler_UpstreamBillingFailureReturns502(t *testing.T) {
+	users := memory.NewUserRepo()
+	profiles := memory.NewProfileRepo(users)
+	svc := application.NewProfileService(
+		users,
+		profiles,
+		profiles,
+		&memory.FakeFileStorage{},
+		&memory.FakeCVAI{},
+		failingEntitlementChecker{err: domain.ErrUpstreamBilling},
+	)
+	mux := http.NewServeMux()
+	httpadapter.NewProfileHandler(svc).RegisterRoutes(mux)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/profile/versions/section/rewrite", bytes.NewBufferString(`{"fullCvContext":"Go engineer","targetText":"Built APIs"}`))
+	req.Header.Set("X-User-Firebase-UID", "fb_uid_1")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("got status %d, want 502 (body=%s)", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "billing service unavailable") {
+		t.Fatalf("expected client-safe 'billing service unavailable' body, got %s", rec.Body.String())
 	}
 }

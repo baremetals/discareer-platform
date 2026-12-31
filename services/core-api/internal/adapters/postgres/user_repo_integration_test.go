@@ -259,3 +259,50 @@ func TestUserRepo_PostgresIntegrationAndSimpleProtocol(t *testing.T) {
 		t.Fatalf("expected 0 pg_prepared_statements under SimpleProtocol (INC-010), got %d", preparedCount)
 	}
 }
+
+func TestUserRepo_Integration_UpdateBilling(t *testing.T) {
+	ctx := context.Background()
+	dbURL := testkit.StartPostgres(t, usersSchemaSQL)
+
+	repo, err := NewUserRepo(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("NewUserRepo: %v", err)
+	}
+	t.Cleanup(repo.Close)
+
+	created, err := repo.Create(ctx, &domain.User{
+		Email:      "billing-int@discareer.co.uk",
+		FirstName:  "Ada",
+		LastName:   "Lovelace",
+		FirebaseID: "fb_billing_int",
+		Status:     domain.UserStatusActive,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	updated, err := repo.UpdateBilling(ctx, created.ID, "past_due", "cus_int_123", "billing-service", 1768046400)
+	if err != nil {
+		t.Fatalf("UpdateBilling: %v", err)
+	}
+	if updated.SubscriptionStatus != "past_due" || updated.StripeCustomerID != "cus_int_123" {
+		t.Fatalf("unexpected updated user: status=%q stripe=%q", updated.SubscriptionStatus, updated.StripeCustomerID)
+	}
+
+	// Partial update preserves stripe_customer_id
+	updated, err = repo.UpdateBilling(ctx, created.ID, "free", "", "billing-service", 1768046500)
+	if err != nil {
+		t.Fatalf("UpdateBilling partial: %v", err)
+	}
+	if updated.SubscriptionStatus != "free" || updated.StripeCustomerID != "cus_int_123" {
+		t.Fatalf("expected stripe_customer_id preserved, got status=%q stripe=%q", updated.SubscriptionStatus, updated.StripeCustomerID)
+	}
+
+	// Soft-deleted user returns ErrUserNotFound
+	if err := repo.SoftDelete(ctx, created.ID, "self", "ada", 1768046600); err != nil {
+		t.Fatalf("SoftDelete: %v", err)
+	}
+	if _, err := repo.UpdateBilling(ctx, created.ID, "pro", "", "billing-service", 1768046700); !errors.Is(err, domain.ErrUserNotFound) {
+		t.Fatalf("expected ErrUserNotFound for soft-deleted user, got %v", err)
+	}
+}

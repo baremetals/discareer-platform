@@ -766,7 +766,7 @@ func (h *ProfileHandler) rewriteCVSection(w http.ResponseWriter, r *http.Request
 }
 
 func writeProfileError(w http.ResponseWriter, err error) {
-	var entErr domain.EntitlementError
+	var entErr *domain.EntitlementError
 	switch {
 	case errors.Is(err, domain.ErrUnauthorized):
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"detail": "unauthorized"})
@@ -799,6 +799,9 @@ func writeProfileError(w http.ResponseWriter, err error) {
 	case errors.Is(err, domain.ErrUpstreamAI):
 		slog.Error("upstream ai-gateway error", "err", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"detail": "AI processing failed"})
+	case errors.Is(err, domain.ErrUpstreamBilling):
+		slog.Error("upstream billing-service error", "err", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"detail": "billing service unavailable"})
 	default:
 		slog.Error("profile handler internal error", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"detail": "internal server error"})

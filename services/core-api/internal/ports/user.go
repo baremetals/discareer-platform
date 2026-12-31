@@ -22,6 +22,7 @@ type UserRepository interface {
 	ResetAndRestore(ctx context.Context, userID int64) error
 	GetCompletionSummary(ctx context.Context, firebaseID string) (*domain.CompletionSummary, error)
 	SetCompletionFlag(ctx context.Context, userID int64, flag string, completed bool, nowUnix int64) error
+	UpdateBilling(ctx context.Context, userID int64, subscriptionStatus, stripeCustomerID, actor string, nowUnix int64) (*domain.User, error)
 }
 
 type UserDeviceRepository interface {

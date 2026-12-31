@@ -19,5 +19,5 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=builder /out/billing-service /billing-service
 USER nonroot:nonroot
-EXPOSE 8001
+EXPOSE 8001 50053
 ENTRYPOINT ["/billing-service"]

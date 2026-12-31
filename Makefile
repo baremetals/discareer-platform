@@ -51,6 +51,7 @@ deploy-billing:
 	docker build -f services/billing-service/Dockerfile -t discareer/billing-service:local .
 	kind load docker-image discareer/billing-service:local --name $(CLUSTER_NAME)
 	kubectl apply -k services/billing-service/deploy/overlays/local
+	kubectl apply -f platform/k8s/security/firebase-jwt-policy.yaml -f platform/k8s/security/rate-limit-policy.yaml -f platform/k8s/security/network-policies.yaml
 	kubectl rollout restart deployment/billing-service -n discareer
 	kubectl rollout status deployment/billing-service -n discareer
 

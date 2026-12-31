@@ -30,6 +30,7 @@ const (
 	SubscriptionStatus_SUBSCRIPTION_STATUS_PRO         SubscriptionStatus = 3
 	SubscriptionStatus_SUBSCRIPTION_STATUS_CANCELLED   SubscriptionStatus = 4
 	SubscriptionStatus_SUBSCRIPTION_STATUS_EXPIRED     SubscriptionStatus = 5
+	SubscriptionStatus_SUBSCRIPTION_STATUS_PAST_DUE    SubscriptionStatus = 6
 )
 
 // Enum value maps for SubscriptionStatus.
@@ -41,6 +42,7 @@ var (
 		3: "SUBSCRIPTION_STATUS_PRO",
 		4: "SUBSCRIPTION_STATUS_CANCELLED",
 		5: "SUBSCRIPTION_STATUS_EXPIRED",
+		6: "SUBSCRIPTION_STATUS_PAST_DUE",
 	}
 	SubscriptionStatus_value = map[string]int32{
 		"SUBSCRIPTION_STATUS_UNSPECIFIED": 0,
@@ -49,6 +51,7 @@ var (
 		"SUBSCRIPTION_STATUS_PRO":         3,
 		"SUBSCRIPTION_STATUS_CANCELLED":   4,
 		"SUBSCRIPTION_STATUS_EXPIRED":     5,
+		"SUBSCRIPTION_STATUS_PAST_DUE":    6,
 	}
 )
 
@@ -435,6 +438,208 @@ func (x *GetUserByStripeCustomerIdResponse) GetUser() *UserSummary {
 	return nil
 }
 
+type UpdateUserBillingRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	UserId int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// Optional: UNSPECIFIED leaves subscription_status unchanged.
+	SubscriptionStatus SubscriptionStatus `protobuf:"varint,2,opt,name=subscription_status,json=subscriptionStatus,proto3,enum=discareer.core.v1.SubscriptionStatus" json:"subscription_status,omitempty"`
+	// Optional: empty string leaves stripe_customer_id unchanged.
+	StripeCustomerId string `protobuf:"bytes,3,opt,name=stripe_customer_id,json=stripeCustomerId,proto3" json:"stripe_customer_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *UpdateUserBillingRequest) Reset() {
+	*x = UpdateUserBillingRequest{}
+	mi := &file_discareer_core_v1_user_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateUserBillingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateUserBillingRequest) ProtoMessage() {}
+
+func (x *UpdateUserBillingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_discareer_core_v1_user_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateUserBillingRequest.ProtoReflect.Descriptor instead.
+func (*UpdateUserBillingRequest) Descriptor() ([]byte, []int) {
+	return file_discareer_core_v1_user_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *UpdateUserBillingRequest) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+func (x *UpdateUserBillingRequest) GetSubscriptionStatus() SubscriptionStatus {
+	if x != nil {
+		return x.SubscriptionStatus
+	}
+	return SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED
+}
+
+func (x *UpdateUserBillingRequest) GetStripeCustomerId() string {
+	if x != nil {
+		return x.StripeCustomerId
+	}
+	return ""
+}
+
+type UpdateUserBillingResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	User          *UserSummary           `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateUserBillingResponse) Reset() {
+	*x = UpdateUserBillingResponse{}
+	mi := &file_discareer_core_v1_user_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateUserBillingResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateUserBillingResponse) ProtoMessage() {}
+
+func (x *UpdateUserBillingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_discareer_core_v1_user_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateUserBillingResponse.ProtoReflect.Descriptor instead.
+func (*UpdateUserBillingResponse) Descriptor() ([]byte, []int) {
+	return file_discareer_core_v1_user_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *UpdateUserBillingResponse) GetUser() *UserSummary {
+	if x != nil {
+		return x.User
+	}
+	return nil
+}
+
+type GetUserFeatureUsageRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserFeatureUsageRequest) Reset() {
+	*x = GetUserFeatureUsageRequest{}
+	mi := &file_discareer_core_v1_user_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserFeatureUsageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserFeatureUsageRequest) ProtoMessage() {}
+
+func (x *GetUserFeatureUsageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_discareer_core_v1_user_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserFeatureUsageRequest.ProtoReflect.Descriptor instead.
+func (*GetUserFeatureUsageRequest) Descriptor() ([]byte, []int) {
+	return file_discareer_core_v1_user_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *GetUserFeatureUsageRequest) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+type GetUserFeatureUsageResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	CvVersionCount int32                  `protobuf:"varint,1,opt,name=cv_version_count,json=cvVersionCount,proto3" json:"cv_version_count,omitempty"`
+	ProfileCount   int32                  `protobuf:"varint,2,opt,name=profile_count,json=profileCount,proto3" json:"profile_count,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetUserFeatureUsageResponse) Reset() {
+	*x = GetUserFeatureUsageResponse{}
+	mi := &file_discareer_core_v1_user_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserFeatureUsageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserFeatureUsageResponse) ProtoMessage() {}
+
+func (x *GetUserFeatureUsageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_discareer_core_v1_user_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserFeatureUsageResponse.ProtoReflect.Descriptor instead.
+func (*GetUserFeatureUsageResponse) Descriptor() ([]byte, []int) {
+	return file_discareer_core_v1_user_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GetUserFeatureUsageResponse) GetCvVersionCount() int32 {
+	if x != nil {
+		return x.CvVersionCount
+	}
+	return 0
+}
+
+func (x *GetUserFeatureUsageResponse) GetProfileCount() int32 {
+	if x != nil {
+		return x.ProfileCount
+	}
+	return 0
+}
+
 var File_discareer_core_v1_user_proto protoreflect.FileDescriptor
 
 const file_discareer_core_v1_user_proto_rawDesc = "" +
@@ -462,18 +667,32 @@ const file_discareer_core_v1_user_proto_rawDesc = "" +
 	" GetUserByStripeCustomerIdRequest\x12,\n" +
 	"\x12stripe_customer_id\x18\x01 \x01(\tR\x10stripeCustomerId\"W\n" +
 	"!GetUserByStripeCustomerIdResponse\x122\n" +
-	"\x04user\x18\x01 \x01(\v2\x1e.discareer.core.v1.UserSummaryR\x04user*\xd7\x01\n" +
+	"\x04user\x18\x01 \x01(\v2\x1e.discareer.core.v1.UserSummaryR\x04user\"\xb9\x01\n" +
+	"\x18UpdateUserBillingRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12V\n" +
+	"\x13subscription_status\x18\x02 \x01(\x0e2%.discareer.core.v1.SubscriptionStatusR\x12subscriptionStatus\x12,\n" +
+	"\x12stripe_customer_id\x18\x03 \x01(\tR\x10stripeCustomerId\"O\n" +
+	"\x19UpdateUserBillingResponse\x122\n" +
+	"\x04user\x18\x01 \x01(\v2\x1e.discareer.core.v1.UserSummaryR\x04user\"5\n" +
+	"\x1aGetUserFeatureUsageRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\x03R\x06userId\"l\n" +
+	"\x1bGetUserFeatureUsageResponse\x12(\n" +
+	"\x10cv_version_count\x18\x01 \x01(\x05R\x0ecvVersionCount\x12#\n" +
+	"\rprofile_count\x18\x02 \x01(\x05R\fprofileCount*\xf9\x01\n" +
 	"\x12SubscriptionStatus\x12#\n" +
 	"\x1fSUBSCRIPTION_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18SUBSCRIPTION_STATUS_FREE\x10\x01\x12\x1d\n" +
 	"\x19SUBSCRIPTION_STATUS_TRIAL\x10\x02\x12\x1b\n" +
 	"\x17SUBSCRIPTION_STATUS_PRO\x10\x03\x12!\n" +
 	"\x1dSUBSCRIPTION_STATUS_CANCELLED\x10\x04\x12\x1f\n" +
-	"\x1bSUBSCRIPTION_STATUS_EXPIRED\x10\x052\xea\x02\n" +
+	"\x1bSUBSCRIPTION_STATUS_EXPIRED\x10\x05\x12 \n" +
+	"\x1cSUBSCRIPTION_STATUS_PAST_DUE\x10\x062\xd0\x04\n" +
 	"\vUserService\x12\\\n" +
 	"\vGetUserById\x12%.discareer.core.v1.GetUserByIdRequest\x1a&.discareer.core.v1.GetUserByIdResponse\x12t\n" +
 	"\x13GetUserByFirebaseId\x12-.discareer.core.v1.GetUserByFirebaseIdRequest\x1a..discareer.core.v1.GetUserByFirebaseIdResponse\x12\x86\x01\n" +
-	"\x19GetUserByStripeCustomerId\x123.discareer.core.v1.GetUserByStripeCustomerIdRequest\x1a4.discareer.core.v1.GetUserByStripeCustomerIdResponseB\xb8\x01\n" +
+	"\x19GetUserByStripeCustomerId\x123.discareer.core.v1.GetUserByStripeCustomerIdRequest\x1a4.discareer.core.v1.GetUserByStripeCustomerIdResponse\x12n\n" +
+	"\x11UpdateUserBilling\x12+.discareer.core.v1.UpdateUserBillingRequest\x1a,.discareer.core.v1.UpdateUserBillingResponse\x12t\n" +
+	"\x13GetUserFeatureUsage\x12-.discareer.core.v1.GetUserFeatureUsageRequest\x1a..discareer.core.v1.GetUserFeatureUsageResponseB\xb8\x01\n" +
 	"\x15com.discareer.core.v1B\tUserProtoP\x01Z.discareer.co.uk/proto/discareer/core/v1;corev1\xa2\x02\x03DCX\xaa\x02\x11Discareer.Core.V1\xca\x02\x11Discareer\\Core\\V1\xe2\x02\x1dDiscareer\\Core\\V1\\GPBMetadata\xea\x02\x13Discareer::Core::V1b\x06proto3"
 
 var (
@@ -489,7 +708,7 @@ func file_discareer_core_v1_user_proto_rawDescGZIP() []byte {
 }
 
 var file_discareer_core_v1_user_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_discareer_core_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_discareer_core_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_discareer_core_v1_user_proto_goTypes = []any{
 	(SubscriptionStatus)(0),                   // 0: discareer.core.v1.SubscriptionStatus
 	(*UserSummary)(nil),                       // 1: discareer.core.v1.UserSummary
@@ -499,23 +718,33 @@ var file_discareer_core_v1_user_proto_goTypes = []any{
 	(*GetUserByFirebaseIdResponse)(nil),       // 5: discareer.core.v1.GetUserByFirebaseIdResponse
 	(*GetUserByStripeCustomerIdRequest)(nil),  // 6: discareer.core.v1.GetUserByStripeCustomerIdRequest
 	(*GetUserByStripeCustomerIdResponse)(nil), // 7: discareer.core.v1.GetUserByStripeCustomerIdResponse
+	(*UpdateUserBillingRequest)(nil),          // 8: discareer.core.v1.UpdateUserBillingRequest
+	(*UpdateUserBillingResponse)(nil),         // 9: discareer.core.v1.UpdateUserBillingResponse
+	(*GetUserFeatureUsageRequest)(nil),        // 10: discareer.core.v1.GetUserFeatureUsageRequest
+	(*GetUserFeatureUsageResponse)(nil),       // 11: discareer.core.v1.GetUserFeatureUsageResponse
 }
 var file_discareer_core_v1_user_proto_depIdxs = []int32{
-	0, // 0: discareer.core.v1.UserSummary.subscription_status:type_name -> discareer.core.v1.SubscriptionStatus
-	1, // 1: discareer.core.v1.GetUserByIdResponse.user:type_name -> discareer.core.v1.UserSummary
-	1, // 2: discareer.core.v1.GetUserByFirebaseIdResponse.user:type_name -> discareer.core.v1.UserSummary
-	1, // 3: discareer.core.v1.GetUserByStripeCustomerIdResponse.user:type_name -> discareer.core.v1.UserSummary
-	2, // 4: discareer.core.v1.UserService.GetUserById:input_type -> discareer.core.v1.GetUserByIdRequest
-	4, // 5: discareer.core.v1.UserService.GetUserByFirebaseId:input_type -> discareer.core.v1.GetUserByFirebaseIdRequest
-	6, // 6: discareer.core.v1.UserService.GetUserByStripeCustomerId:input_type -> discareer.core.v1.GetUserByStripeCustomerIdRequest
-	3, // 7: discareer.core.v1.UserService.GetUserById:output_type -> discareer.core.v1.GetUserByIdResponse
-	5, // 8: discareer.core.v1.UserService.GetUserByFirebaseId:output_type -> discareer.core.v1.GetUserByFirebaseIdResponse
-	7, // 9: discareer.core.v1.UserService.GetUserByStripeCustomerId:output_type -> discareer.core.v1.GetUserByStripeCustomerIdResponse
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	0,  // 0: discareer.core.v1.UserSummary.subscription_status:type_name -> discareer.core.v1.SubscriptionStatus
+	1,  // 1: discareer.core.v1.GetUserByIdResponse.user:type_name -> discareer.core.v1.UserSummary
+	1,  // 2: discareer.core.v1.GetUserByFirebaseIdResponse.user:type_name -> discareer.core.v1.UserSummary
+	1,  // 3: discareer.core.v1.GetUserByStripeCustomerIdResponse.user:type_name -> discareer.core.v1.UserSummary
+	0,  // 4: discareer.core.v1.UpdateUserBillingRequest.subscription_status:type_name -> discareer.core.v1.SubscriptionStatus
+	1,  // 5: discareer.core.v1.UpdateUserBillingResponse.user:type_name -> discareer.core.v1.UserSummary
+	2,  // 6: discareer.core.v1.UserService.GetUserById:input_type -> discareer.core.v1.GetUserByIdRequest
+	4,  // 7: discareer.core.v1.UserService.GetUserByFirebaseId:input_type -> discareer.core.v1.GetUserByFirebaseIdRequest
+	6,  // 8: discareer.core.v1.UserService.GetUserByStripeCustomerId:input_type -> discareer.core.v1.GetUserByStripeCustomerIdRequest
+	8,  // 9: discareer.core.v1.UserService.UpdateUserBilling:input_type -> discareer.core.v1.UpdateUserBillingRequest
+	10, // 10: discareer.core.v1.UserService.GetUserFeatureUsage:input_type -> discareer.core.v1.GetUserFeatureUsageRequest
+	3,  // 11: discareer.core.v1.UserService.GetUserById:output_type -> discareer.core.v1.GetUserByIdResponse
+	5,  // 12: discareer.core.v1.UserService.GetUserByFirebaseId:output_type -> discareer.core.v1.GetUserByFirebaseIdResponse
+	7,  // 13: discareer.core.v1.UserService.GetUserByStripeCustomerId:output_type -> discareer.core.v1.GetUserByStripeCustomerIdResponse
+	9,  // 14: discareer.core.v1.UserService.UpdateUserBilling:output_type -> discareer.core.v1.UpdateUserBillingResponse
+	11, // 15: discareer.core.v1.UserService.GetUserFeatureUsage:output_type -> discareer.core.v1.GetUserFeatureUsageResponse
+	11, // [11:16] is the sub-list for method output_type
+	6,  // [6:11] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_discareer_core_v1_user_proto_init() }
@@ -529,7 +758,7 @@ func file_discareer_core_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_discareer_core_v1_user_proto_rawDesc), len(file_discareer_core_v1_user_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

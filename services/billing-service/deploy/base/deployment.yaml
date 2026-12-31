@@ -29,6 +29,8 @@ spec:
           env:
             - name: CORE_API_GRPC_TARGET
               value: "dns:///core-api-grpc.discareer.svc.cluster.local:50051"
+            - name: GRPC_ADDR
+              value: ":50053"
           securityContext:
             runAsNonRoot: true
             runAsUser: 65532
@@ -43,6 +45,8 @@ spec:
           ports:
             - name: http
               containerPort: 8001
+            - name: grpc
+              containerPort: 50053
           readinessProbe:
             httpGet:
               path: /readyz

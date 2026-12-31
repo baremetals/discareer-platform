@@ -22,6 +22,8 @@ const (
 	UserService_GetUserById_FullMethodName               = "/discareer.core.v1.UserService/GetUserById"
 	UserService_GetUserByFirebaseId_FullMethodName       = "/discareer.core.v1.UserService/GetUserByFirebaseId"
 	UserService_GetUserByStripeCustomerId_FullMethodName = "/discareer.core.v1.UserService/GetUserByStripeCustomerId"
+	UserService_UpdateUserBilling_FullMethodName         = "/discareer.core.v1.UserService/UpdateUserBilling"
+	UserService_GetUserFeatureUsage_FullMethodName       = "/discareer.core.v1.UserService/GetUserFeatureUsage"
 )
 
 // UserServiceClient is the client API for UserService service.
@@ -31,6 +33,8 @@ type UserServiceClient interface {
 	GetUserById(ctx context.Context, in *GetUserByIdRequest, opts ...grpc.CallOption) (*GetUserByIdResponse, error)
 	GetUserByFirebaseId(ctx context.Context, in *GetUserByFirebaseIdRequest, opts ...grpc.CallOption) (*GetUserByFirebaseIdResponse, error)
 	GetUserByStripeCustomerId(ctx context.Context, in *GetUserByStripeCustomerIdRequest, opts ...grpc.CallOption) (*GetUserByStripeCustomerIdResponse, error)
+	UpdateUserBilling(ctx context.Context, in *UpdateUserBillingRequest, opts ...grpc.CallOption) (*UpdateUserBillingResponse, error)
+	GetUserFeatureUsage(ctx context.Context, in *GetUserFeatureUsageRequest, opts ...grpc.CallOption) (*GetUserFeatureUsageResponse, error)
 }
 
 type userServiceClient struct {
@@ -71,6 +75,26 @@ func (c *userServiceClient) GetUserByStripeCustomerId(ctx context.Context, in *G
 	return out, nil
 }
 
+func (c *userServiceClient) UpdateUserBilling(ctx context.Context, in *UpdateUserBillingRequest, opts ...grpc.CallOption) (*UpdateUserBillingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateUserBillingResponse)
+	err := c.cc.Invoke(ctx, UserService_UpdateUserBilling_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userServiceClient) GetUserFeatureUsage(ctx context.Context, in *GetUserFeatureUsageRequest, opts ...grpc.CallOption) (*GetUserFeatureUsageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetUserFeatureUsageResponse)
+	err := c.cc.Invoke(ctx, UserService_GetUserFeatureUsage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UserServiceServer is the server API for UserService service.
 // All implementations must embed UnimplementedUserServiceServer
 // for forward compatibility.
@@ -78,6 +102,8 @@ type UserServiceServer interface {
 	GetUserById(context.Context, *GetUserByIdRequest) (*GetUserByIdResponse, error)
 	GetUserByFirebaseId(context.Context, *GetUserByFirebaseIdRequest) (*GetUserByFirebaseIdResponse, error)
 	GetUserByStripeCustomerId(context.Context, *GetUserByStripeCustomerIdRequest) (*GetUserByStripeCustomerIdResponse, error)
+	UpdateUserBilling(context.Context, *UpdateUserBillingRequest) (*UpdateUserBillingResponse, error)
+	GetUserFeatureUsage(context.Context, *GetUserFeatureUsageRequest) (*GetUserFeatureUsageResponse, error)
 	mustEmbedUnimplementedUserServiceServer()
 }
 
@@ -96,6 +122,12 @@ func (UnimplementedUserServiceServer) GetUserByFirebaseId(context.Context, *GetU
 }
 func (UnimplementedUserServiceServer) GetUserByStripeCustomerId(context.Context, *GetUserByStripeCustomerIdRequest) (*GetUserByStripeCustomerIdResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetUserByStripeCustomerId not implemented")
+}
+func (UnimplementedUserServiceServer) UpdateUserBilling(context.Context, *UpdateUserBillingRequest) (*UpdateUserBillingResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateUserBilling not implemented")
+}
+func (UnimplementedUserServiceServer) GetUserFeatureUsage(context.Context, *GetUserFeatureUsageRequest) (*GetUserFeatureUsageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetUserFeatureUsage not implemented")
 }
 func (UnimplementedUserServiceServer) mustEmbedUnimplementedUserServiceServer() {}
 func (UnimplementedUserServiceServer) testEmbeddedByValue()                     {}
@@ -172,6 +204,42 @@ func _UserService_GetUserByStripeCustomerId_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserService_UpdateUserBilling_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateUserBillingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).UpdateUserBilling(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_UpdateUserBilling_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).UpdateUserBilling(ctx, req.(*UpdateUserBillingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserService_GetUserFeatureUsage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUserFeatureUsageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).GetUserFeatureUsage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_GetUserFeatureUsage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).GetUserFeatureUsage(ctx, req.(*GetUserFeatureUsageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UserService_ServiceDesc is the grpc.ServiceDesc for UserService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -190,6 +258,14 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetUserByStripeCustomerId",
 			Handler:    _UserService_GetUserByStripeCustomerId_Handler,
+		},
+		{
+			MethodName: "UpdateUserBilling",
+			Handler:    _UserService_UpdateUserBilling_Handler,
+		},
+		{
+			MethodName: "GetUserFeatureUsage",
+			Handler:    _UserService_GetUserFeatureUsage_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

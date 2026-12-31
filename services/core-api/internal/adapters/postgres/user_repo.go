@@ -715,3 +715,31 @@ func (r *UserRepo) SetCompletionFlag(ctx context.Context, userID int64, flag str
 	}
 	return nil
 }
+
+// UpdateBilling updates users.subscription_status and/or users.stripe_customer_id for an active user.
+// Empty values leave the corresponding column untouched.
+func (r *UserRepo) UpdateBilling(ctx context.Context, userID int64, subscriptionStatus, stripeCustomerID, actor string, nowUnix int64) (*domain.User, error) {
+	statusVal := strings.ToLower(strings.TrimSpace(subscriptionStatus))
+	stripeVal := strings.TrimSpace(stripeCustomerID)
+	safeActor := domain.TruncateAuditActor(actor, domain.MaxAuditActorRunes)
+	if safeActor == "" {
+		safeActor = "billing-service"
+	}
+
+	const query = `
+		UPDATE users
+		SET subscription_status = COALESCE(NULLIF($2, ''), subscription_status),
+		    stripe_customer_id = COALESCE(NULLIF($3, ''), stripe_customer_id),
+		    updated_at = $4,
+		    last_modified_by = $5
+		WHERE id = $1 AND deleted_at IS NULL
+	`
+	tag, err := r.pool.Exec(ctx, query, userID, statusVal, stripeVal, nowUnix, safeActor)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, domain.ErrUserNotFound
+	}
+	return r.GetByID(ctx, userID)
+}
