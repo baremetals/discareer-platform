@@ -2,6 +2,7 @@ package events_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,4 +100,38 @@ func TestUserDomainEvents_EnvelopeRoundTrip(t *testing.T) {
 			t.Fatalf("unexpected completion event: %+v / %+v", env, payload)
 		}
 	})
+}
+
+func TestUserRegistered_TrialFieldsBackwardsCompatible(t *testing.T) {
+	// Without trial fields -> omitempty keeps wire payload identical for free signups
+	envFree, err := events.NewEnvelope(events.EventUserRegistered, "req-reg-1", events.UserRegistered{
+		UserID:    10,
+		Email:     "free@discareer.co.uk",
+		FirstName: "Ada",
+	})
+	if err != nil {
+		t.Fatalf("NewEnvelope free: %v", err)
+	}
+	if strings.Contains(string(envFree.Payload), "trialDays") {
+		t.Fatalf("expected trialDays omitted when zero, got %s", string(envFree.Payload))
+	}
+
+	// With trial fields -> preserved across JSON round-trip
+	envTrial, err := events.NewEnvelope(events.EventUserRegistered, "req-reg-2", events.UserRegistered{
+		UserID:         11,
+		Email:          "trial@discareer.co.uk",
+		FirstName:      "Grace",
+		TrialDays:      14,
+		TrialProductID: "ONBOARDING-PRO-TRIAL",
+	})
+	if err != nil {
+		t.Fatalf("NewEnvelope trial: %v", err)
+	}
+	var decoded events.UserRegistered
+	if err := json.Unmarshal(envTrial.Payload, &decoded); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if decoded.TrialDays != 14 || decoded.TrialProductID != "ONBOARDING-PRO-TRIAL" {
+		t.Fatalf("unexpected decoded trial payload: %+v", decoded)
+	}
 }

@@ -23,6 +23,10 @@ patches:
                 env:
                   - name: DISCAREER_DOMAIN_URL
                     value: "https://discareer.co.uk"
+                  - name: SANITY_PROJECT_ID
+                    value: "ypw4rxpz"
+                  - name: SANITY_DATASET
+                    value: "production"
                   - name: STRIPE_PRODUCT_ID_MONTHLY
                     value: "prod_monthly_placeholder"
                   - name: STRIPE_PRODUCT_ID_ANNUAL

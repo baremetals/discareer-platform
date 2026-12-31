@@ -5,7 +5,7 @@ set -euo pipefail
 # (leaves *_test.go free to import internal/adapters/memory fakes).
 # Usage: ./scripts/check-hexagonal.sh [services/<svc> ...]
 
-FORBIDDEN_REGEX='^(net/http|google\.golang\.org/grpc|github\.com/jackc/pgx|github\.com/redis/go-redis|github\.com/rabbitmq/amqp091-go|firebase\.google\.com/go|google\.golang\.org/genai|github\.com/stripe/stripe-go|github\.com/testcontainers/testcontainers-go|discareer\.co\.uk/testkit)(/|$)|/internal/adapters(/|$)'
+FORBIDDEN_REGEX='^(net/http|google\.golang\.org/grpc|github\.com/jackc/pgx|github\.com/redis/go-redis|github\.com/rabbitmq/amqp091-go|firebase\.google\.com/go|google\.golang\.org/genai|github\.com/stripe/stripe-go|github\.com/testcontainers/testcontainers-go|discareer\.co\.uk/testkit|discareer\.co\.uk/cms)(/|$)|/internal/adapters(/|$)'
 
 if [ "$#" -gt 0 ]; then
   TARGETS=("$@")

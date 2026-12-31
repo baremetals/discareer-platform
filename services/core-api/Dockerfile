@@ -8,6 +8,7 @@ COPY packages/proto/gen/go ./packages/proto/gen/go
 COPY packages/observability ./packages/observability
 COPY packages/events ./packages/events
 COPY packages/aiclient ./packages/aiclient
+COPY packages/cms ./packages/cms
 COPY packages/testkit/go.mod packages/testkit/go.sum ./packages/testkit/
 COPY services/core-api/go.mod services/core-api/go.sum ./services/core-api/
 

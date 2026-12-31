@@ -27,6 +27,10 @@ patches:
                     value: "true"
                   - name: DISCAREER_DOMAIN_URL
                     value: "https://discareer.co.uk"
+                  - name: SANITY_PROJECT_ID
+                    value: "ypw4rxpz"
+                  - name: SANITY_DATASET
+                    value: "production"
                   - name: FIREBASE_STORAGE_BUCKET
                     value: "discareer-dev.firebasestorage.app"
                   - name: OTEL_EXPORTER_OTLP_ENDPOINT

@@ -46,6 +46,8 @@ jobs:
               - 'packages/proto/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+            pkg_cms:
+              - 'packages/cms/**'
             pkg_testkit:
               - 'packages/testkit/**'
             svc_core_api:
@@ -54,11 +56,13 @@ jobs:
               - 'packages/events/**'
               - 'packages/observability/**'
               - 'packages/aiclient/**'
+              - 'packages/cms/**'
               - 'packages/testkit/**'
             svc_billing_service:
               - 'services/billing-service/**'
               - 'packages/proto/**'
               - 'packages/observability/**'
+              - 'packages/cms/**'
               - 'packages/testkit/**'
             svc_worker_service:
               - 'services/worker-service/**'
@@ -96,6 +100,9 @@ jobs:
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.pkg_aiclient }}" = "true" ]; then
             PKGS=$(echo "$PKGS" | jq -c '. + ["aiclient"]')
+          fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.pkg_cms }}" = "true" ]; then
+            PKGS=$(echo "$PKGS" | jq -c '. + ["cms"]')
           fi
           echo "packages=${PKGS}" >> "$GITHUB_OUTPUT"
           echo "has_packages=$(echo "$PKGS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"

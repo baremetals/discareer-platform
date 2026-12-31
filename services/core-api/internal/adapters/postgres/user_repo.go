@@ -361,12 +361,12 @@ func (r *UserRepo) Create(ctx context.Context, user *domain.User) (*domain.User,
 		INSERT INTO users (
 			email, first_name, last_name, firebase_id, status, role,
 			provider, provider_id, accepted_terms, has_taken_questionnaire,
-			has_user_onboarded, verified_at, subscription_status,
+			has_user_onboarded, verified_at, subscription_status, user_metadata,
 			created_at, updated_at, created_by, last_modified_by
 		) VALUES (
 			$1, $2, $3, $4, $5, $6,
 			$7, NULLIF($8, ''), $9, false,
-			false, NOW() AT TIME ZONE 'UTC', 'free',
+			false, NOW() AT TIME ZONE 'UTC', 'free', COALESCE($12::jsonb, '{}'::jsonb),
 			$10, $10, $11, $11
 		)
 		RETURNING id
@@ -386,8 +386,17 @@ func (r *UserRepo) Create(ctx context.Context, user *domain.User) (*domain.User,
 	nowUnix := time.Now().UTC().Unix()
 	actor := domain.TruncateAuditActor(user.FullName(), domain.MaxAuditActorRunes)
 
+	meta := user.UserMetadata
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	metaJSON, err := json.Marshal(meta)
+	if err != nil {
+		return nil, fmt.Errorf("marshal user_metadata: %w", err)
+	}
+
 	var id int64
-	err := r.pool.QueryRow(ctx, query,
+	err = r.pool.QueryRow(ctx, query,
 		strings.ToLower(strings.TrimSpace(user.Email)),
 		user.FirstName,
 		user.LastName,
@@ -399,6 +408,7 @@ func (r *UserRepo) Create(ctx context.Context, user *domain.User) (*domain.User,
 		user.AcceptedTerms,
 		nowUnix,
 		actor,
+		string(metaJSON),
 	).Scan(&id)
 	if err != nil {
 		var pgErr *pgconn.PgError

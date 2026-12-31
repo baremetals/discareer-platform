@@ -37,7 +37,7 @@
 | **Local K8s Cluster** | 3-node `kind` cluster (`local/kind-config.yaml`, 1 control-plane + 2 workers, `localhost:8080 -> 30080`) | ✅ Live |
 | **API Gateway / Edge** | Envoy Gateway (Kubernetes Gateway API): `EnvoyProxy` (`NodePort`, `externalTrafficPolicy: Cluster`), `Gateway`, `SecurityPolicy` (Firebase RS256 JWKS verification injecting trusted `X-User-Firebase-UID` & `X-User-Email`), `BackendTrafficPolicy` (`10/min` auth, `60/min` API) | ✅ Live |
 | **Secrets Management** | External Secrets Operator (ESO) syncing from Oracle Cloud Vault (`discareer-dev-vault`, `uk-london-1`) into K8s Secrets (`1h` refresh) — zero secrets in Git | ✅ Live |
-| **Contract-First gRPC** | `packages/proto/` using Buf v2 (`buf lint` + `buf breaking`), generating both Go (`gen/go`) and Python (`gen/python`) stubs; Headless Service (`clusterIP: None`) + `dns:///` + `round_robin` + `2s` deadlines | ✅ Live |
+| **Contract-First gRPC** | `packages/proto/` using Buf v2 (`buf lint` + `buf breaking`), generating Go (`gen/go`) stubs (Python stubs removed in `007A`); Headless Service (`clusterIP: None`) + `dns:///` + `round_robin` + `2s` deadlines | ✅ Live |
 | **Async Event Bus** | `packages/events/` (broker-agnostic `Envelope` + W3C `TraceCarrier`) + isolated `packages/events/amqp/topology.go` on RabbitMQ `4.0-management-alpine` (`localhost:15672`); dual queues (`notifications.otp` 5m TTL + DLQ, `notifications.emails` durable + DLQ) | ✅ Live |
 | **Distributed Observability** | `packages/observability/` (OTLP/gRPC traces + 15s metrics, `/livez`/`/readyz` probe filtering, route-normalized spans, `X-Request-Id`, `statusRecorder.Unwrap()`, fresh `3s` shutdown flush) → Grafana LGTM (`grafana/otel-lgtm:0.15.0`, `localhost:3000`); verified 3-span async traces (`core-api` → `eventbus.publish` → `worker.consume`) | ✅ Live |
 | **Two-Layer OCI Terraform** | Layer 0 (`bootstrap/`: state bucket + GitHub OIDC Service User + Identity Propagation Trust), Layer 1 (`environments/dev/`: isolated compartment, 3-tier VCN, locked-down Default Security List closing TCP 22, brownfield Vault link), Layer 2 (`services/*/infra/terraform/`: isolated per-service states, Zero-Trust NSGs, private artifact buckets). Native Terraform `backend "oci"` with built-in locking | ✅ Live (£0) |
@@ -67,7 +67,8 @@ Any agent implementing a new feature or service **must** conform to every invari
 ### 3.1 Language & Runtime Boundaries
 
 - **Go:** Default for **all** platform and domain services — including `services/ai-gateway` (`google.golang.org/genai`, ADR 005) and `packages/aiclient` — as well as `core-api`, `billing-service`, `worker-service`, `chat-service`, `opportunities-service`, `assessment-service`, `content-service`, etc.
-- **Python (FastAPI):** Strictly reserved ONLY for a future module where Python's native ML/data ecosystem genuinely outperforms Go, consuming Go services via `buf`-generated Python gRPC stubs in `packages/proto/gen/python/`.
+- **Python:** Not currently used (`packages/proto/gen/python/` removed in `007A`); strictly reserved ONLY if a future ML/data module genuinely requires Python's ecosystem.
+- **Shared Pure-Stdlib Packages:** `packages/cms` (Sanity.io GROQ CDN client with TTL cache, singleflight coalescing, and stale-on-error fallback) is imported behind Hexagonal adapters across services.
 
 ### 3.2 Strict Hexagonal Architecture (Ports & Adapters)
 

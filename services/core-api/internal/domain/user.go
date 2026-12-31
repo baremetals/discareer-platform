@@ -6,6 +6,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -268,16 +269,25 @@ func TruncateAuditActor(name string, maxRunes int) string {
 	return strings.TrimSpace(string(runes[:maxRunes]))
 }
 
+const OnboardingTrialProductID = "ONBOARDING-PRO-TRIAL"
+
+type OnboardingPolicy struct {
+	Status    string
+	TrialDays int
+}
+
 type PendingAuth struct {
-	Email         string    `json:"email"`
-	FirstName     string    `json:"firstName,omitempty"`
-	LastName      string    `json:"lastName,omitempty"`
-	AcceptedTerms bool      `json:"acceptedTerms,omitempty"`
-	AppType       string    `json:"appType,omitempty"`
-	Channel       string    `json:"channel,omitempty"`
-	Intent        string    `json:"intent,omitempty"`
-	ResendCount   int       `json:"resendCount"`
-	LastResendAt  time.Time `json:"lastResendAt,omitempty"`
+	Email                     string    `json:"email"`
+	FirstName                 string    `json:"firstName,omitempty"`
+	LastName                  string    `json:"lastName,omitempty"`
+	AcceptedTerms             bool      `json:"acceptedTerms,omitempty"`
+	AppType                   string    `json:"appType,omitempty"`
+	Channel                   string    `json:"channel,omitempty"`
+	Intent                    string    `json:"intent,omitempty"`
+	InitialSubscriptionStatus string    `json:"initialSubscriptionStatus,omitempty"`
+	TrialDurationDays         int       `json:"trialDurationDays,omitempty"`
+	ResendCount               int       `json:"resendCount"`
+	LastResendAt              time.Time `json:"lastResendAt,omitempty"`
 }
 
 // CheckCanAuthenticate enforces AuthPolicy rules (banned check + single-provider enforcement).
@@ -323,4 +333,53 @@ func CheckResendEligibility(pending *PendingAuth, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// CamelToSnake converts camelCase / kebab-case / space-separated identifiers to snake_case
+// (matching discareer-server camel_to_snake for onboarding channel resolution and metadata).
+func CamelToSnake(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	runes := []rune(trimmed)
+	var b strings.Builder
+	b.Grow(len(runes) + 4)
+	lastUnderscore := false
+	for i, r := range runes {
+		if r == '-' || r == ' ' || r == '_' {
+			if b.Len() > 0 && !lastUnderscore {
+				b.WriteRune('_')
+				lastUnderscore = true
+			}
+			continue
+		}
+		if unicode.IsUpper(r) {
+			if i > 0 && !lastUnderscore {
+				prev := runes[i-1]
+				nextLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
+				if unicode.IsLower(prev) || unicode.IsDigit(prev) || (unicode.IsUpper(prev) && nextLower) {
+					b.WriteRune('_')
+				}
+			}
+			b.WriteRune(unicode.ToLower(r))
+			lastUnderscore = false
+			continue
+		}
+		b.WriteRune(unicode.ToLower(r))
+		lastUnderscore = false
+	}
+	return strings.Trim(b.String(), "_")
+}
+
+// BuildOnboardingMetadata constructs normalized user_metadata for new signups.
+func BuildOnboardingMetadata(channel, intent string) map[string]any {
+	meta := map[string]any{}
+	if normChannel := CamelToSnake(channel); normChannel != "" {
+		meta["onboarding_channel"] = normChannel
+	}
+	if trimmedIntent := strings.TrimSpace(intent); trimmedIntent != "" {
+		meta["onboarding_intent"] = trimmedIntent
+	}
+	return meta
 }

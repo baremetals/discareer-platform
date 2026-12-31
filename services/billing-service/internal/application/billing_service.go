@@ -18,6 +18,7 @@ type BillingService struct {
 	users     ports.UserClient
 	stripe    ports.StripeGateway
 	usageStub ports.FeatureUsageProvider
+	cms       ports.CMSConfigProvider
 	domainURL string
 }
 
@@ -39,6 +40,11 @@ func NewBillingService(
 		usageStub: usageStub,
 		domainURL: cleanDomain,
 	}
+}
+
+func (s *BillingService) WithCMSConfig(provider ports.CMSConfigProvider) *BillingService {
+	s.cms = provider
+	return s
 }
 
 // resolveEffectiveStatus checks for expired TRIAL or expired Apple NON_RENEWING_PURCHASE passes
@@ -282,7 +288,13 @@ func (s *BillingService) GetInvoices(ctx context.Context, firebaseID string) (do
 		}, nil
 	}
 
-	items, err := s.stripe.ListPaidInvoices(ctx, user.StripeCustomerID, domain.NormalizeStatus(user.SubscriptionStatus), defaultInvoiceLimit)
+	planName := domain.NormalizeStatus(user.SubscriptionStatus)
+	if s.cms != nil {
+		if displayName, ok := s.cms.GetBillingPlanDisplayName(ctx, planName); ok {
+			planName = displayName
+		}
+	}
+	items, err := s.stripe.ListPaidInvoices(ctx, user.StripeCustomerID, planName, defaultInvoiceLimit)
 	if err != nil {
 		slog.Warn("stripe invoice retrieval failed", "user_id", user.ID, "err", err)
 		return domain.InvoicesResult{
@@ -340,7 +352,18 @@ func (s *BillingService) CheckEntitlement(
 		tier = "pro"
 	}
 
-	rule, exists := domain.TierConfig[tier][featureKey]
+	var rule domain.FeatureRule
+	var exists bool
+	if s.cms != nil {
+		cmsRule, foundInCMS, cmsAvailable := s.cms.GetTierFeatureRule(ctx, tier, featureKey)
+		if cmsAvailable {
+			rule, exists = cmsRule, foundInCMS
+		} else {
+			rule, exists = domain.TierConfig[tier][featureKey]
+		}
+	} else {
+		rule, exists = domain.TierConfig[tier][featureKey]
+	}
 	if !exists {
 		return domain.EntitlementDecision{
 			Allowed:         false,

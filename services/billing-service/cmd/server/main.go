@@ -14,11 +14,13 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
 
+	cmsadapter "discareer.co.uk/billing-service/internal/adapters/cms"
 	grpcadapter "discareer.co.uk/billing-service/internal/adapters/grpc"
 	httpadapter "discareer.co.uk/billing-service/internal/adapters/http"
 	"discareer.co.uk/billing-service/internal/adapters/postgres"
 	stripeadapter "discareer.co.uk/billing-service/internal/adapters/stripe"
 	"discareer.co.uk/billing-service/internal/application"
+	"discareer.co.uk/cms"
 	"discareer.co.uk/observability"
 	billingv1 "discareer.co.uk/proto/discareer/billing/v1"
 )
@@ -64,13 +66,22 @@ func main() {
 		logger.Warn("STRIPE_SECRET_KEY is not set; Stripe checkout/portal/invoice endpoints will run in degraded mode")
 	}
 
+	cmsClient := cms.NewClient(cms.Config{
+		ProjectID: os.Getenv("SANITY_PROJECT_ID"),
+		Dataset:   os.Getenv("SANITY_DATASET"),
+		APIToken:  os.Getenv("SANITY_API_TOKEN"),
+	})
+	if !cmsClient.IsConfigured() {
+		logger.Warn("SANITY_PROJECT_ID is not set; billing-service will use fallback TIER_CONFIG defaults")
+	}
+
 	billingSvc := application.NewBillingService(
 		subRepo,
 		userClient,
 		stripeClient,
 		nil, // unmigrated application_hub/ai_chat_messages default cleanly until 008/009
 		os.Getenv("DISCAREER_DOMAIN_URL"),
-	)
+	).WithCMSConfig(cmsadapter.NewSanityProvider(cmsClient))
 
 	grpcAddr := strings.TrimSpace(os.Getenv("GRPC_ADDR"))
 	if grpcAddr == "" {

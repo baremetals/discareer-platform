@@ -16,7 +16,9 @@ import (
 	"google.golang.org/grpc/reflection"
 
 	"discareer.co.uk/aiclient"
+	"discareer.co.uk/cms"
 	aiclientadapter "discareer.co.uk/core-api/internal/adapters/aiclient"
+	cmsadapter "discareer.co.uk/core-api/internal/adapters/cms"
 	"discareer.co.uk/core-api/internal/adapters/entitlement"
 	firebaseadapter "discareer.co.uk/core-api/internal/adapters/firebase"
 	grpcadapter "discareer.co.uk/core-api/internal/adapters/grpc"
@@ -140,7 +142,17 @@ func main() {
 	}
 	entitlementChecker := billingChecker
 
-	authSvc := application.NewAuthService(repo, otpStore, identityProvider, bus, domainURL, logDevOTP)
+	cmsClient := cms.NewClient(cms.Config{
+		ProjectID: os.Getenv("SANITY_PROJECT_ID"),
+		Dataset:   os.Getenv("SANITY_DATASET"),
+		APIToken:  os.Getenv("SANITY_API_TOKEN"),
+	})
+	if !cmsClient.IsConfigured() {
+		logger.Warn("SANITY_PROJECT_ID is not set; core-api onboarding policies will default to FREE")
+	}
+
+	authSvc := application.NewAuthService(repo, otpStore, identityProvider, bus, domainURL, logDevOTP).
+		WithOnboardingPolicy(cmsadapter.NewOnboardingProvider(cmsClient))
 	userSvc := application.NewUserService(repo, repo, identityProvider, bus, os.Getenv("ADMIN_ALERT_EMAIL"))
 	profileSvc := application.NewProfileService(repo, profileRepo, profileRepo, fileStorage, cvAI, entitlementChecker)
 

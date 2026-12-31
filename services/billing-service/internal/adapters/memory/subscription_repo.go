@@ -284,6 +284,7 @@ type StripeGatewayFake struct {
 	PortalURL         string
 	PortalErr         error
 	Invoices          []domain.InvoiceItem
+	LastInvoicePlan   string
 	InvoicesErr       error
 	CancelErr         error
 	CancelledCustomer []string
@@ -334,9 +335,10 @@ func (f *StripeGatewayFake) CreatePortalSession(_ context.Context, _, _ string) 
 	return f.PortalURL, nil
 }
 
-func (f *StripeGatewayFake) ListPaidInvoices(_ context.Context, _, _ string, _ int64) ([]domain.InvoiceItem, error) {
+func (f *StripeGatewayFake) ListPaidInvoices(_ context.Context, _, planName string, _ int64) ([]domain.InvoiceItem, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.LastInvoicePlan = planName
 	if f.InvoicesErr != nil {
 		return nil, f.InvoicesErr
 	}
@@ -375,4 +377,43 @@ func (s *FeatureUsageStub) GetFeatureUsage(_ context.Context, _ int64, featureNa
 		return 0, s.err
 	}
 	return s.usage[featureName], nil
+}
+
+type CMSConfigFake struct {
+	mu           sync.Mutex
+	Available    bool
+	TierRules    map[string]map[string]domain.FeatureRule
+	PlanDisplays map[string]string
+}
+
+func NewCMSConfigFake() *CMSConfigFake {
+	return &CMSConfigFake{
+		Available:    true,
+		TierRules:    map[string]map[string]domain.FeatureRule{},
+		PlanDisplays: map[string]string{},
+	}
+}
+
+func (f *CMSConfigFake) GetTierFeatureRule(_ context.Context, tier, featureKey string) (domain.FeatureRule, bool, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.Available {
+		return domain.FeatureRule{}, false, false
+	}
+	if features, ok := f.TierRules[tier]; ok {
+		if rule, found := features[featureKey]; found {
+			return rule, true, true
+		}
+	}
+	return domain.FeatureRule{}, false, true
+}
+
+func (f *CMSConfigFake) GetBillingPlanDisplayName(_ context.Context, planKey string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.Available {
+		return "", false
+	}
+	name, ok := f.PlanDisplays[planKey]
+	return name, ok && name != ""
 }

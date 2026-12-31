@@ -37,10 +37,12 @@ jobs:
               - 'packages/events/**'
               - 'packages/observability/**'
               - 'packages/aiclient/**'
+              - 'packages/cms/**'
             billing_service:
               - 'services/billing-service/**'
               - 'packages/proto/**'
               - 'packages/observability/**'
+              - 'packages/cms/**'
             worker_service:
               - 'services/worker-service/**'
               - 'packages/events/**'

@@ -6,9 +6,12 @@ replace discareer.co.uk/proto => ../../packages/proto/gen/go
 
 replace discareer.co.uk/aiclient => ../../packages/aiclient
 
+replace discareer.co.uk/cms => ../../packages/cms
+
 require (
 	cloud.google.com/go/storage v1.70.0
 	discareer.co.uk/aiclient v0.0.0-00010101000000-000000000000
+	discareer.co.uk/cms v0.0.0-00010101000000-000000000000
 	discareer.co.uk/events v0.0.0-00010101000000-000000000000
 	discareer.co.uk/observability v0.0.0-00010101000000-000000000000
 	discareer.co.uk/proto v0.0.0-00010101000000-000000000000

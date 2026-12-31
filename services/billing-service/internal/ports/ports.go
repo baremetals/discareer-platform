@@ -34,3 +34,9 @@ type StripeGateway interface {
 type FeatureUsageProvider interface {
 	GetFeatureUsage(ctx context.Context, userID int64, featureName string) (int, error)
 }
+
+// CMSConfigProvider supplies dynamic tier entitlements and billing plan display names from CMS.
+type CMSConfigProvider interface {
+	GetTierFeatureRule(ctx context.Context, tier, featureKey string) (rule domain.FeatureRule, foundInCMS bool, cmsAvailable bool)
+	GetBillingPlanDisplayName(ctx context.Context, planKey string) (string, bool)
+}

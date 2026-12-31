@@ -50,9 +50,11 @@ type LoginOTPRequested struct {
 }
 
 type UserRegistered struct {
-	UserID    int64  `json:"userId"`
-	Email     string `json:"email"`
-	FirstName string `json:"firstName"`
+	UserID         int64  `json:"userId"`
+	Email          string `json:"email"`
+	FirstName      string `json:"firstName"`
+	TrialDays      int    `json:"trialDays,omitempty"`
+	TrialProductID string `json:"trialProductId,omitempty"`
 }
 
 type LifecycleEmailRequested struct {

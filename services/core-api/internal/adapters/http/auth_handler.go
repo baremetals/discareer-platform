@@ -215,6 +215,8 @@ func (h *AuthHandler) providerLogin(w http.ResponseWriter, r *http.Request) {
 		IDToken       string `json:"idToken"`
 		Provider      string `json:"provider"`
 		ProviderID    string `json:"userProviderId"`
+		Channel       string `json:"channel"`
+		Intent        string `json:"intent"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"detail": "invalid request body"})
@@ -235,6 +237,8 @@ func (h *AuthHandler) providerLogin(w http.ResponseWriter, r *http.Request) {
 		Provider:      body.Provider,
 		ProviderID:    body.ProviderID,
 		RawIDToken:    rawToken,
+		Channel:       body.Channel,
+		Intent:        body.Intent,
 	})
 	if err != nil {
 		h.writeAuthError(w, err)

@@ -43,6 +43,11 @@
   - `packages/events`: `EventRevenueCatWebhookReceived` (`billing.revenuecat.webhook.received`), `EventSubscriptionChanged` (`billing.subscription.changed`), AMQP queues `billing.webhooks.revenuecat` (+ `.retry` `5s` TTL + `.dlq`) and `billing.user-deleted` (+ `.retry` `5s` TTL + `.dlq`)
   - `RevenueCatWebhookConsumer`: idempotent `ON CONFLICT (rc_original_transaction_id)` upsert, `NON_RENEWING_PURCHASE` fallback duration (`7/30/90/365/30` days), `EXPIRATION` multi-subscription guard, `core-api` `UpdateUserBilling`, lifecycle email publishing (`EventLifecycleEmailRequested` for `trial_started`, `subscription_upgraded`, `subscription_cancelled`, `subscription_expired`), and `billing.subscription.changed` event emission
   - `UserDeletedConsumer`: listens on `user.deleted` (`billing.user-deleted` queue) and cancels all `active`, `past_due`, and `trialing` Stripe subscriptions for `evt.StripeCustomerID`
+  - `UserRegisteredConsumer`: listens on `auth.user.registered` (`billing.user-registered` queue, matching the exact safe `.retry` default-exchange + `.dlq` topology) — ACKs as a no-op when `evt.TrialDays <= 0`; otherwise (for `1 <= TrialDays <= 365`):
+    1. Checks `subs.GetByOriginalTxID("LOCAL-ONBOARDING-{userId}")` first — if already present, **no-op ACK** immediately (prevents extending `expires_at` or re-sending emails on retry).
+    2. Fetches user via `core-api.GetUserByID` — if `status != "free"`, **no-op ACK** (prevents a delayed retry from downgrading an already-upgraded `pro` customer back to `trial`).
+    3. Anchors `purchased_at = Envelope.OccurredAt.UTC()` so `expires_at = purchased_at + TrialDays` is strictly deterministic across retries.
+    4. Inserts `LOCAL-ONBOARDING-{userId}` (`provider = "LOCAL"`, `is_trial_period = true`, `last_webhook_event_type = "ONBOARDING_TRIAL"`), calls `core-api.UpdateUserBilling(userId, "trial")`, and publishes best-effort `trial_started` `EventLifecycleEmailRequested` to `worker-service` (lowercase `discareer` branding).
   - Consumer resilience (`Optional: true` on `/readyz`, backoff reset after healthy session, drain-before-close shutdown order), `billing-service-revenuecat-webhook-secret` Vault secret, Dockerfile `COPY packages/events`, CI/CD `packages/events/**` filters, `00_PLATFORM_MASTER_SPEC.md` update
 
 ### 1.3 Out of Scope (Deferred)
@@ -205,10 +210,12 @@ All changes are 100% additive (`buf lint` + `buf breaking` verified against `dev
    - **Main Queues (DLX → `discareer.dlx` → `.dlq`):**
      - `billing.webhooks.revenuecat` (bound to `discareer.events` rk `billing.revenuecat.webhook.received`; `x-dead-letter-exchange: discareer.dlx`, `x-dead-letter-routing-key: billing.webhooks.revenuecat.dlq`).
      - `billing.user-deleted` (bound to `discareer.events` rk `user.deleted`; `x-dead-letter-exchange: discareer.dlx`, `x-dead-letter-routing-key: billing.user-deleted.dlq`).
+     - `billing.user-registered` (bound to `discareer.events` rk `auth.user.registered`; `x-dead-letter-exchange: discareer.dlx`, `x-dead-letter-routing-key: billing.user-registered.dlq`).
      - Because the main queue's DLX points directly to `discareer.dlx` → `.dlq`, `Nack(requeue=false)` **always** terminates in `.dlq` (zero infinite retry loops on malformed payloads or exhausted attempts).
    - **Delay / Retry Queues (No Consumer; TTL `5000ms` → AMQP Default Exchange `""` → Specific Main Queue):**
      - `billing.webhooks.revenuecat.retry`: `x-message-ttl: 5000`, `x-dead-letter-exchange: ""`, `x-dead-letter-routing-key: billing.webhooks.revenuecat`.
      - `billing.user-deleted.retry`: `x-message-ttl: 5000`, `x-dead-letter-exchange: ""`, `x-dead-letter-routing-key: billing.user-deleted`.
+     - `billing.user-registered.retry`: `x-message-ttl: 5000`, `x-dead-letter-exchange: ""`, `x-dead-letter-routing-key: billing.user-registered`.
      - Routing via the AMQP default exchange `""` delivers expired retry messages **only** back to that exact billing queue — never re-broadcasting `user.deleted` on `discareer.events` to other microservices!
    - **Consumer Retry, DLQ & Post-Commit Email Rules:**
      - **Non-retryable / Terminal (ACK immediately, log info/warn):** `user` not found (`codes.NotFound`), empty `app_user_id`, empty `stripeCustomerId` on `user.deleted`.
