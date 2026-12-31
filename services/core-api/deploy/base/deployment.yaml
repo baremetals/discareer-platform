@@ -26,6 +26,9 @@ spec:
           envFrom:
             - secretRef:
                 name: core-api-secrets
+          env:
+            - name: AI_GATEWAY_ADDR
+              value: "dns:///ai-gateway-grpc.discareer.svc.cluster.local:50052"
           securityContext:
             runAsNonRoot: true
             runAsUser: 65532

@@ -1,0 +1,26 @@
+{
+  "data": [
+    {
+      "createdAt": 1735516800,
+      "customSections": [],
+      "educationHistory": [],
+      "email": "daniel@discareer.co.uk",
+      "fullName": "Daniel Asante",
+      "id": 501,
+      "location": "London, UK",
+      "professionalSummary": "Staff Platform Engineer building cloud-native Go services.",
+      "profileId": 101,
+      "shareableLinkId": "11111111-1111-4111-8111-111111111111",
+      "skills": [
+        "Go",
+        "Kubernetes"
+      ],
+      "sourceType": "PROFILE",
+      "updatedAt": 1735516800,
+      "versionName": "Backend Platform CV",
+      "workExperiences": []
+    }
+  ],
+  "message": "CV versions retrieved successfully.",
+  "statusCode": 200
+}

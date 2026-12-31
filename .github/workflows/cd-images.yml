@@ -36,6 +36,7 @@ jobs:
               - 'packages/proto/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+              - 'packages/aiclient/**'
             billing_service:
               - 'services/billing-service/**'
               - 'packages/proto/**'

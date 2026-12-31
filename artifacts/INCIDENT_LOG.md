@@ -122,3 +122,12 @@
 - **Root Cause:** Gemini 3.5 emits empty-text finish/signature `genai.Part`s during streaming; replaying a `genai.Part` with `Text == ""` and `FunctionCall == nil` omits the required `data` oneof field in JSON.
 - **Fix Applied:** Filtered empty parts during stream ingestion and updated `toGenAIContents` to never emit an empty-data `genai.Part`, carrying any standalone `ThoughtSignature` onto the associated `FunctionCall` part.
 - **Back-Propagated Guardrail:** Added `TestToGenAIContents_NeverEmitsEmptyDataPartAndPreservesSignature` in `internal/adapters/gemini/client_test.go` (running under `go test -race`).
+
+### INC-013 — Kustomize RFC 6902 `op: add` on `/env` Silently Replaced Base `env` Variables (2026-12-30)
+
+- **Feature / Area:** `services/core-api/deploy/overlays/{local,cloud-lab}/kustomization.yaml`
+- **Blast Radius:** `HIGH`
+- **Symptom:** Adding `AI_GATEWAY_ADDR` to `base/deployment.yaml` passed `kubeconform`, yet `kubectl kustomize` rendered zero `AI_GATEWAY_ADDR` entries in both `local` and `cloud-lab` overlays (and `parse-cv-file` lost `FIREBASE_STORAGE_BUCKET`).
+- **Root Cause:** Under RFC 6902 JSON Patch, `op: add` targeting an existing array path (`/spec/template/spec/containers/0/env`) replaces the entire array rather than merging by `name`.
+- **Fix Applied:** Converted `core-api` overlay `Deployment` patches to Strategic Merge Patches (which merge `env` entries cleanly by `name`) and moved dev-specific `FIREBASE_STORAGE_BUCKET` out of `base/` into overlays.
+- **Back-Propagated Guardrail:** Never use RFC 6902 JSON Patch `op: add` on `/spec/template/spec/containers/0/env` in Kustomize overlays — always use Strategic Merge Patches for `env` additions and verify rendered env vars with `kubectl kustomize <overlay> | grep <ENV_NAME>`.

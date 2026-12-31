@@ -15,6 +15,9 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
 
+	"discareer.co.uk/aiclient"
+	aiclientadapter "discareer.co.uk/core-api/internal/adapters/aiclient"
+	"discareer.co.uk/core-api/internal/adapters/entitlement"
 	firebaseadapter "discareer.co.uk/core-api/internal/adapters/firebase"
 	grpcadapter "discareer.co.uk/core-api/internal/adapters/grpc"
 	httpadapter "discareer.co.uk/core-api/internal/adapters/http"
@@ -73,9 +76,10 @@ func main() {
 	}
 
 	domainURL := os.Getenv("DISCAREER_DOMAIN_URL")
+	adminKeyJSON := os.Getenv("FIREBASE_ADMIN_KEY_JSON")
 	identityProvider, err := firebaseadapter.NewIdentityProvider(
 		startupCtx,
-		os.Getenv("FIREBASE_ADMIN_KEY_JSON"),
+		adminKeyJSON,
 		os.Getenv("FIREBASE_WEB_API_KEY"),
 		domainURL,
 	)
@@ -86,8 +90,30 @@ func main() {
 		os.Exit(1)
 	}
 
+	var fileStorage ports.FileStorage
+	if bucket := strings.TrimSpace(os.Getenv("FIREBASE_STORAGE_BUCKET")); bucket != "" {
+		sc, sErr := firebaseadapter.NewStorageClient(startupCtx, adminKeyJSON, bucket)
+		if sErr != nil {
+			logger.Warn("firebase storage client unavailable; parse-cv-file degraded", "err", sErr)
+		} else {
+			fileStorage = sc
+		}
+	}
+
+	var aiClient *aiclient.Client
+	var cvAI ports.CVAIProcessor
+	if c, aErr := aiclient.New(strings.TrimSpace(os.Getenv("AI_GATEWAY_ADDR"))); aErr != nil {
+		logger.Warn("ai-gateway client init failed; AI profile endpoints degraded", "err", aErr)
+	} else {
+		aiClient = c
+		cvAI = aiclientadapter.NewCVAIAdapter(c)
+	}
+
 	bus, err := initEventBus()
 	if err != nil {
+		if aiClient != nil {
+			_ = aiClient.Close()
+		}
 		_ = otpStore.Close()
 		repo.Close()
 		logger.Error("failed to connect to event bus", "err", err)
@@ -96,8 +122,12 @@ func main() {
 
 	logDevOTP := os.Getenv("LOG_DEV_OTP") == "true"
 	enableDevToken := os.Getenv("ENABLE_DEV_TOKEN") == "true"
+	profileRepo := postgres.NewProfileRepo(repo)
+	entitlementChecker := entitlement.NewTierConfigChecker(profileRepo)
+
 	authSvc := application.NewAuthService(repo, otpStore, identityProvider, bus, domainURL, logDevOTP)
 	userSvc := application.NewUserService(repo, repo, identityProvider, bus, os.Getenv("ADMIN_ALERT_EMAIL"))
+	profileSvc := application.NewProfileService(repo, profileRepo, profileRepo, fileStorage, cvAI, entitlementChecker)
 
 	consumerCtx, cancelConsumer := context.WithCancel(context.Background())
 	completionConsumer := rabbitmqadapter.NewCompletionConsumer(os.Getenv("RABBITMQ_URL"), userSvc.HandleCompletionEvent)
@@ -108,6 +138,9 @@ func main() {
 		cancelConsumer()
 		completionConsumer.Wait()
 		_ = bus.Close()
+		if aiClient != nil {
+			_ = aiClient.Close()
+		}
 		_ = otpStore.Close()
 		repo.Close()
 		logger.Error("failed to listen on grpc port", "err", err)
@@ -136,13 +169,15 @@ func main() {
 	).RegisterRoutes(mux)
 	httpadapter.NewUserHandler(userSvc).RegisterRoutes(mux)
 	httpadapter.NewAuthHandler(authSvc, enableDevToken).RegisterRoutes(mux)
+	httpadapter.NewProfileHandler(profileSvc).RegisterRoutes(mux)
+	httpadapter.NewAutofillHandler(profileSvc).RegisterRoutes(mux)
 
 	httpServer := &http.Server{
 		Addr:              ":8000",
 		Handler:           observability.HTTPMiddleware("core-api", mux),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		WriteTimeout:      60 * time.Second, // accommodates 45s AI parse/rewrite routes (Plan 005 §2.2)
 		IdleTimeout:       60 * time.Second,
 	}
 
@@ -158,7 +193,7 @@ func main() {
 	<-stop
 
 	logger.Info("shutting down core-api gracefully")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(ctx)
 
@@ -174,7 +209,7 @@ func main() {
 		grpcServer.Stop()
 	}
 
-	// Drain completion consumer strictly before closing Postgres/Redis/RabbitMQ publisher.
+	// Drain completion consumer strictly before closing Postgres/Redis/RabbitMQ/gRPC clients.
 	cancelConsumer()
 	consumerDone := make(chan struct{})
 	go func() {
@@ -187,6 +222,9 @@ func main() {
 		logger.Warn("completion consumer drain timed out")
 	}
 
+	if aiClient != nil {
+		_ = aiClient.Close()
+	}
 	_ = bus.Close()
 	_ = otpStore.Close()
 	repo.Close()

@@ -26,17 +26,17 @@ func NewAuthHandler(authSvc *application.AuthService, enableDevToken bool) *Auth
 }
 
 func (h *AuthHandler) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/identity/auth", h.registerUser)
-	mux.HandleFunc("POST /api/identity/auth/verify-register-otp", h.verifyRegisterOTP)
-	mux.HandleFunc("POST /api/identity/auth/resend-otp-code", h.resendOTP)
-	mux.HandleFunc("POST /api/identity/auth/login", h.login)
-	mux.HandleFunc("POST /api/identity/auth/verify-login-otp", h.verifyLoginOTP)
-	mux.HandleFunc("POST /api/identity/auth/provider", h.providerLogin)
-	mux.HandleFunc("POST /api/identity/auth/request-restore", h.requestRestore)
-	mux.HandleFunc("POST /api/identity/auth/confirm-restore", h.confirmRestore)
+	mux.HandleFunc("POST /api/identity/auth", withRouteTimeout(crudRouteTimeout, h.registerUser))
+	mux.HandleFunc("POST /api/identity/auth/verify-register-otp", withRouteTimeout(crudRouteTimeout, h.verifyRegisterOTP))
+	mux.HandleFunc("POST /api/identity/auth/resend-otp-code", withRouteTimeout(crudRouteTimeout, h.resendOTP))
+	mux.HandleFunc("POST /api/identity/auth/login", withRouteTimeout(crudRouteTimeout, h.login))
+	mux.HandleFunc("POST /api/identity/auth/verify-login-otp", withRouteTimeout(crudRouteTimeout, h.verifyLoginOTP))
+	mux.HandleFunc("POST /api/identity/auth/provider", withRouteTimeout(crudRouteTimeout, h.providerLogin))
+	mux.HandleFunc("POST /api/identity/auth/request-restore", withRouteTimeout(crudRouteTimeout, h.requestRestore))
+	mux.HandleFunc("POST /api/identity/auth/confirm-restore", withRouteTimeout(crudRouteTimeout, h.confirmRestore))
 
 	if h.enableDevToken {
-		mux.HandleFunc("POST /api/identity/auth/dev-token", h.devToken)
+		mux.HandleFunc("POST /api/identity/auth/dev-token", withRouteTimeout(crudRouteTimeout, h.devToken))
 	}
 }
 

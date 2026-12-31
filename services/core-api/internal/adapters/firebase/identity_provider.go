@@ -27,7 +27,7 @@ type IdentityProvider struct {
 }
 
 func NewIdentityProvider(ctx context.Context, adminKeyJSON, webAPIKey, domainURL string) (*IdentityProvider, error) {
-	app, err := firebase.NewApp(ctx, nil, option.WithCredentialsJSON([]byte(adminKeyJSON)))
+	app, err := firebase.NewApp(ctx, nil, option.WithAuthCredentialsJSON(option.ServiceAccount, []byte(adminKeyJSON)))
 	if err != nil {
 		return nil, fmt.Errorf("init firebase app: %w", err)
 	}

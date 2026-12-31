@@ -4,7 +4,11 @@ go 1.27.5
 
 replace discareer.co.uk/proto => ../../packages/proto/gen/go
 
+replace discareer.co.uk/aiclient => ../../packages/aiclient
+
 require (
+	cloud.google.com/go/storage v1.70.0
+	discareer.co.uk/aiclient v0.0.0-00010101000000-000000000000
 	discareer.co.uk/events v0.0.0-00010101000000-000000000000
 	discareer.co.uk/observability v0.0.0-00010101000000-000000000000
 	discareer.co.uk/proto v0.0.0-00010101000000-000000000000
@@ -29,7 +33,6 @@ require (
 	cloud.google.com/go/iam v1.15.1 // indirect
 	cloud.google.com/go/longrunning v1.5.0 // indirect
 	cloud.google.com/go/monitoring v1.32.1 // indirect
-	cloud.google.com/go/storage v1.70.0 // indirect
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 // indirect
 	github.com/GoogleCloudPlatform/opentelemetry-operations-go/exporter/metric v0.62.0 // indirect
@@ -114,7 +117,7 @@ require (
 	google.golang.org/appengine/v2 v2.0.6 // indirect
 	google.golang.org/genproto v0.0.0-20261123191846-1e707ab9fbc2 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261221170044-6871568f69e5 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
