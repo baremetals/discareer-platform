@@ -3,6 +3,7 @@ package grpcadapter
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -22,7 +23,7 @@ func NewUserServer(repo ports.UserRepository) *UserServer {
 }
 
 func toProtoStatus(s string) corev1.SubscriptionStatus {
-	switch s {
+	switch strings.ToUpper(strings.TrimSpace(s)) {
 	case "FREE":
 		return corev1.SubscriptionStatus_SUBSCRIPTION_STATUS_FREE
 	case "TRIAL":

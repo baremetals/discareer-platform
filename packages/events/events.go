@@ -12,6 +12,8 @@ const (
 	EventLoginOTPRequested       = "auth.login_otp.requested"
 	EventUserRegistered          = "auth.user.registered"
 	EventLifecycleEmailRequested = "notifications.lifecycle_email.requested"
+	EventUserDeleted             = "user.deleted"
+	EventUserCompletionUpdated   = "user.completion.updated"
 )
 
 // TraceCarrier adapts Envelope.Trace for OpenTelemetry W3C Inject/Extract
@@ -62,6 +64,20 @@ type LifecycleEmailRequested struct {
 	BodyText   string `json:"bodyText"`
 	ButtonURL  string `json:"buttonUrl"`
 	ButtonText string `json:"buttonText"`
+}
+
+type UserDeleted struct {
+	UserID           int64     `json:"userId"`
+	FirebaseID       string    `json:"firebaseId"`
+	Email            string    `json:"email"`
+	StripeCustomerID string    `json:"stripeCustomerId,omitempty"`
+	DeletedAt        time.Time `json:"deletedAt"`
+}
+
+type UserCompletionUpdated struct {
+	UserID    int64  `json:"userId"`
+	Flag      string `json:"flag"`
+	Completed bool   `json:"completed"`
 }
 
 func newEventID() string {

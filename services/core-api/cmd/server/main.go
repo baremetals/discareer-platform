@@ -64,14 +64,13 @@ func main() {
 		logger.Error("failed to connect to postgres", "err", err)
 		os.Exit(1)
 	}
-	defer repo.Close()
 
 	otpStore, err := redisadapter.NewOTPStore(os.Getenv("REDIS_URL"))
 	if err != nil {
+		repo.Close()
 		logger.Error("failed to init redis otp store", "err", err)
 		os.Exit(1)
 	}
-	defer otpStore.Close()
 
 	domainURL := os.Getenv("DISCAREER_DOMAIN_URL")
 	identityProvider, err := firebaseadapter.NewIdentityProvider(
@@ -81,23 +80,36 @@ func main() {
 		domainURL,
 	)
 	if err != nil {
+		_ = otpStore.Close()
+		repo.Close()
 		logger.Error("failed to init firebase identity provider", "err", err)
 		os.Exit(1)
 	}
 
 	bus, err := initEventBus()
 	if err != nil {
+		_ = otpStore.Close()
+		repo.Close()
 		logger.Error("failed to connect to event bus", "err", err)
 		os.Exit(1)
 	}
-	defer bus.Close()
 
 	logDevOTP := os.Getenv("LOG_DEV_OTP") == "true"
 	enableDevToken := os.Getenv("ENABLE_DEV_TOKEN") == "true"
 	authSvc := application.NewAuthService(repo, otpStore, identityProvider, bus, domainURL, logDevOTP)
+	userSvc := application.NewUserService(repo, repo, identityProvider, bus, os.Getenv("ADMIN_ALERT_EMAIL"))
+
+	consumerCtx, cancelConsumer := context.WithCancel(context.Background())
+	completionConsumer := rabbitmqadapter.NewCompletionConsumer(os.Getenv("RABBITMQ_URL"), userSvc.HandleCompletionEvent)
+	completionConsumer.Start(consumerCtx)
 
 	grpcLis, err := net.Listen("tcp", ":50051")
 	if err != nil {
+		cancelConsumer()
+		completionConsumer.Wait()
+		_ = bus.Close()
+		_ = otpStore.Close()
+		repo.Close()
 		logger.Error("failed to listen on grpc port", "err", err)
 		os.Exit(1)
 	}
@@ -120,8 +132,9 @@ func main() {
 		httpadapter.DependencyCheck{Name: "postgres", Ping: repo.Ping},
 		httpadapter.DependencyCheck{Name: "redis", Ping: otpStore.Ping},
 		httpadapter.DependencyCheck{Name: "event_bus", Ping: bus.Ping},
+		httpadapter.DependencyCheck{Name: "completion_consumer", Ping: completionConsumer.Ping, Optional: true},
 	).RegisterRoutes(mux)
-	httpadapter.NewUserHandler(repo).RegisterRoutes(mux)
+	httpadapter.NewUserHandler(userSvc).RegisterRoutes(mux)
 	httpadapter.NewAuthHandler(authSvc, enableDevToken).RegisterRoutes(mux)
 
 	httpServer := &http.Server{
@@ -160,6 +173,23 @@ func main() {
 		logger.Warn("forcing gRPC stop after timeout")
 		grpcServer.Stop()
 	}
+
+	// Drain completion consumer strictly before closing Postgres/Redis/RabbitMQ publisher.
+	cancelConsumer()
+	consumerDone := make(chan struct{})
+	go func() {
+		completionConsumer.Wait()
+		close(consumerDone)
+	}()
+	select {
+	case <-consumerDone:
+	case <-time.After(12 * time.Second):
+		logger.Warn("completion consumer drain timed out")
+	}
+
+	_ = bus.Close()
+	_ = otpStore.Close()
+	repo.Close()
 
 	otelCtx, otelCancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer otelCancel()

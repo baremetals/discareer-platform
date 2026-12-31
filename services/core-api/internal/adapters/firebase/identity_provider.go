@@ -106,6 +106,28 @@ func (p *IdentityProvider) EnableUser(ctx context.Context, firebaseUID string) e
 	return nil
 }
 
+func (p *IdentityProvider) DisableUser(ctx context.Context, firebaseUID string) error {
+	if strings.TrimSpace(firebaseUID) == "" {
+		return nil
+	}
+	_, err := p.authClient.UpdateUser(ctx, firebaseUID, (&auth.UserToUpdate{}).Disabled(true))
+	if err != nil {
+		return fmt.Errorf("disable firebase user: %w", err)
+	}
+	return nil
+}
+
+func (p *IdentityProvider) UpdateEmail(ctx context.Context, firebaseUID, newEmail string) error {
+	if strings.TrimSpace(firebaseUID) == "" {
+		return fmt.Errorf("firebase uid is required")
+	}
+	_, err := p.authClient.UpdateUser(ctx, firebaseUID, (&auth.UserToUpdate{}).Email(strings.ToLower(strings.TrimSpace(newEmail))))
+	if err != nil {
+		return fmt.Errorf("update firebase user email: %w", err)
+	}
+	return nil
+}
+
 func (p *IdentityProvider) IssueDevIDToken(ctx context.Context, firebaseUID string) (*ports.AuthTokens, error) {
 	customToken, err := p.authClient.CustomToken(ctx, firebaseUID)
 	if err != nil {

@@ -1,0 +1,51 @@
+{
+  "data": {
+    "progress": 43,
+    "tasks": [
+      {
+        "actionUrl": "/dashboard/profile",
+        "id": "upload_cv",
+        "isCompleted": true,
+        "label": "Complete profile builder by uploading your CV"
+      },
+      {
+        "actionUrl": "/dashboard/cv-versions",
+        "id": "create_cv_version",
+        "isCompleted": false,
+        "label": "Create a CV version from your profile"
+      },
+      {
+        "actionUrl": "/dashboard/tracker",
+        "id": "track_application",
+        "isCompleted": true,
+        "label": "Track one application"
+      },
+      {
+        "actionUrl": "/dashboard/career-assessment",
+        "id": "take_questionnaire",
+        "isCompleted": true,
+        "label": "Take questionnaire"
+      },
+      {
+        "actionUrl": "/dashboard/recommendations",
+        "id": "create_recommendation",
+        "isCompleted": false,
+        "label": "Create a recommendation"
+      },
+      {
+        "actionUrl": "/dashboard/chat",
+        "id": "ask_ai",
+        "isCompleted": false,
+        "label": "Ask the AI one question"
+      },
+      {
+        "actionUrl": "#",
+        "id": "upload_pic",
+        "isCompleted": false,
+        "label": "Upload a profile pic"
+      }
+    ]
+  },
+  "message": "Profile completion status fetched successfully.",
+  "statusCode": 200
+}

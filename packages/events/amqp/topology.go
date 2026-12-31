@@ -9,18 +9,20 @@ import (
 )
 
 const (
-	ExchangeName                = "discareer.events"
-	DLXName                     = "discareer.dlx"
-	QueueNotificationsOTP       = "notifications.otp"
-	QueueNotificationsOTPDLQ    = "notifications.otp.dlq"
-	QueueNotificationsEmails    = "notifications.emails"
-	QueueNotificationsEmailsDLQ = "notifications.emails.dlq"
-	QueueAIJobs                 = "ai.jobs"
-	QueueAIJobsRetry            = "ai.jobs.retry"
-	QueueAIJobsDLQ              = "ai.jobs.dlq"
-	OTPMessageTTLMs             = int32(300_000)   // 5 minutes — matches OTP validity window
-	AIJobMessageTTLMs           = int32(3_600_000) // 1 hour — bounded retention for async AI jobs
-	AIJobRetryDelayTTLMs        = int32(5_000)     // 5 seconds — non-blocking delayed retry
+	ExchangeName                    = "discareer.events"
+	DLXName                         = "discareer.dlx"
+	QueueNotificationsOTP           = "notifications.otp"
+	QueueNotificationsOTPDLQ        = "notifications.otp.dlq"
+	QueueNotificationsEmails        = "notifications.emails"
+	QueueNotificationsEmailsDLQ     = "notifications.emails.dlq"
+	QueueAIJobs                     = "ai.jobs"
+	QueueAIJobsRetry                = "ai.jobs.retry"
+	QueueAIJobsDLQ                  = "ai.jobs.dlq"
+	QueueCoreAPICompletionEvents    = "core-api.completion-events"
+	QueueCoreAPICompletionEventsDLQ = "core-api.completion-events.dlq"
+	OTPMessageTTLMs                 = int32(300_000)   // 5 minutes — matches OTP validity window
+	AIJobMessageTTLMs               = int32(3_600_000) // 1 hour — bounded retention for async AI jobs
+	AIJobRetryDelayTTLMs            = int32(5_000)     // 5 seconds — non-blocking delayed retry
 )
 
 // DeclareTopology idempotently creates exchanges, queues, bindings, and DLQs.
@@ -99,6 +101,24 @@ func DeclareTopology(ch *amqp.Channel) error {
 	}
 	if _, err := ch.QueueDeclare(QueueAIJobsRetry, true, false, false, false, aiRetryArgs); err != nil {
 		return fmt.Errorf("declare ai jobs retry queue: %w", err)
+	}
+
+	// 4. core-api completion projection queue (+ DLQ)
+	if _, err := ch.QueueDeclare(QueueCoreAPICompletionEventsDLQ, true, false, false, false, nil); err != nil {
+		return fmt.Errorf("declare completion events dlq: %w", err)
+	}
+	if err := ch.QueueBind(QueueCoreAPICompletionEventsDLQ, QueueCoreAPICompletionEventsDLQ, DLXName, false, nil); err != nil {
+		return fmt.Errorf("bind completion events dlq: %w", err)
+	}
+	completionArgs := amqp.Table{
+		"x-dead-letter-exchange":    DLXName,
+		"x-dead-letter-routing-key": QueueCoreAPICompletionEventsDLQ,
+	}
+	if _, err := ch.QueueDeclare(QueueCoreAPICompletionEvents, true, false, false, false, completionArgs); err != nil {
+		return fmt.Errorf("declare completion events queue: %w", err)
+	}
+	if err := ch.QueueBind(QueueCoreAPICompletionEvents, events.EventUserCompletionUpdated, ExchangeName, false, nil); err != nil {
+		return fmt.Errorf("bind completion events queue: %w", err)
 	}
 
 	return nil
