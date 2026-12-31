@@ -55,6 +55,7 @@ var (
 	ErrUpstreamAI           = errors.New("ai service error")
 	ErrAIRateLimited        = errors.New("ai rate limit exceeded")
 	ErrAIUnavailable        = errors.New("ai service currently unavailable")
+	ErrUpstreamBilling      = errors.New("billing service unavailable")
 )
 
 type EntitlementError struct {
@@ -62,8 +63,14 @@ type EntitlementError struct {
 	Message string
 }
 
-func (e EntitlementError) Error() string { return e.Message }
-func (e EntitlementError) Unwrap() error { return ErrEntitlementDenied }
+func (e *EntitlementError) Error() string {
+	if e == nil {
+		return ""
+	}
+	return e.Message
+}
+
+func (e *EntitlementError) Unwrap() error { return ErrEntitlementDenied }
 
 type WorkExperience struct {
 	ID             int64   `json:"id,omitempty"`

@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      "amount": "£99.99",
+      "date": "January 05, 2026",
+      "description": "Yearly Invoice",
+      "id": "in_test_1",
+      "invoiceNumber": "INV-0001",
+      "paymentMethod": "pm_card_visa",
+      "pdfUrl": "https://invoice.stripe.com/i/in_test_1",
+      "plan": "pro",
+      "status": "Paid",
+      "subtotal": "£99.99",
+      "tax": "£16.66",
+      "total": "£99.99"
+    }
+  ],
+  "message": "Invoices retrieved successfully",
+  "statusCode": 200
+}

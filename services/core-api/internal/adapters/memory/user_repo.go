@@ -514,3 +514,25 @@ func (r *UserRepo) UpsertDevice(_ context.Context, userID int64, patch domain.De
 	cp := *dev
 	return &cp, nil
 }
+
+func (r *UserRepo) UpdateBilling(_ context.Context, userID int64, subscriptionStatus, stripeCustomerID, _ string, nowUnix int64) (*domain.User, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.failUpdate != nil {
+		return nil, r.failUpdate
+	}
+	for i := range r.users {
+		if r.users[i].ID == userID && r.users[i].DeletedAt == nil {
+			if s := strings.ToLower(strings.TrimSpace(subscriptionStatus)); s != "" {
+				r.users[i].SubscriptionStatus = s
+			}
+			if cid := strings.TrimSpace(stripeCustomerID); cid != "" {
+				r.users[i].StripeCustomerID = cid
+			}
+			r.users[i].UpdatedAt = nowUnix
+			cp := r.users[i]
+			return &cp, nil
+		}
+	}
+	return nil, domain.ErrUserNotFound
+}

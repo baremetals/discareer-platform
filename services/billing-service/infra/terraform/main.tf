@@ -24,7 +24,7 @@ module "service_infra" {
   vcn_id              = var.vcn_id
   service_name        = "billing-service"
   environment         = var.environment
-  service_ports       = [8001]
+  service_ports       = [8001, 50053]
   enable_ocir         = var.enable_ocir
   workload_group_name = var.workload_group_name
 

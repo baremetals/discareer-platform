@@ -6,20 +6,28 @@ images:
   - name: discareer/billing-service
     newTag: local
 patches:
-  - target:
+  - patch: |-
+      apiVersion: apps/v1
       kind: Deployment
-      name: billing-service
-    patch: |-
-      - op: add
-        path: /spec/template/spec/containers/0/imagePullPolicy
-        value: Never
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: OTEL_EXPORTER_OTLP_ENDPOINT
-          value: "otel-lgtm.observability.svc.cluster.local:4317"
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: OTEL_EXPORTER_OTLP_INSECURE
-          value: "true"
+      metadata:
+        name: billing-service
+        namespace: discareer
+      spec:
+        template:
+          spec:
+            containers:
+              - name: billing-service
+                imagePullPolicy: Never
+                env:
+                  - name: ENABLE_GRPC_REFLECTION
+                    value: "true"
+                  - name: DISCAREER_DOMAIN_URL
+                    value: "https://discareer.co.uk"
+                  - name: STRIPE_PRODUCT_ID_MONTHLY
+                    value: "prod_monthly_placeholder"
+                  - name: STRIPE_PRODUCT_ID_ANNUAL
+                    value: "prod_annual_placeholder"
+                  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                    value: "otel-lgtm.observability.svc.cluster.local:4317"
+                  - name: OTEL_EXPORTER_OTLP_INSECURE
+                    value: "true"

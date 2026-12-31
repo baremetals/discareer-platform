@@ -3,102 +3,193 @@ package httpadapter_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	httpadapter "discareer.co.uk/billing-service/internal/adapters/http"
+	"discareer.co.uk/billing-service/internal/adapters/memory"
 	"discareer.co.uk/billing-service/internal/application"
 	"discareer.co.uk/billing-service/internal/domain"
 	"discareer.co.uk/testkit"
 )
 
-type stubUserClient struct {
-	user *domain.UserRef
-	err  error
-}
+func setupHandlerTest() (*http.ServeMux, *memory.SubscriptionRepo, *memory.UserClientFake, *memory.StripeGatewayFake) {
+	subs := memory.NewSubscriptionRepo()
+	users := memory.NewUserClientFake()
+	stripeFake := memory.NewStripeGatewayFake()
 
-func (s stubUserClient) GetUserByFirebaseID(_ context.Context, _ string) (*domain.UserRef, error) {
-	return s.user, s.err
-}
+	purchased := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
+	expires := time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC)
+	users.Seed(domain.UserRef{
+		ID:                 1,
+		FirebaseID:         "fb_uid_1",
+		Email:              "daniel@discareer.co.uk",
+		FirstName:          "Daniel",
+		LastName:           "Asante",
+		StripeCustomerID:   "cus_1",
+		SubscriptionStatus: domain.StatusPro,
+	})
+	subs.Seed(domain.Subscription{
+		UserID:               1,
+		OriginalTxID:         "tx_1",
+		ProductID:            "pro_annual",
+		Provider:             domain.ProviderStripe,
+		PurchasedAt:          purchased,
+		ExpiresAt:            &expires,
+		IsTrialPeriod:        false,
+		LastWebhookEventType: "INITIAL_PURCHASE",
+	})
+	stripeFake.Invoices = []domain.InvoiceItem{
+		{
+			ID:            "in_test_1",
+			Plan:          "pro",
+			Description:   "Yearly Invoice",
+			Date:          "January 05, 2026",
+			Amount:        "£99.99",
+			Status:        "Paid",
+			PDFURL:        "https://invoice.stripe.com/i/in_test_1",
+			InvoiceNumber: "INV-0001",
+			Subtotal:      "£99.99",
+			Tax:           "£16.66",
+			Total:         "£99.99",
+			PaymentMethod: "pm_card_visa",
+		},
+	}
 
-type stubSubRepo struct {
-	sub *domain.Subscription
-	err error
-}
-
-func (s stubSubRepo) GetActiveByUserID(_ context.Context, _ int64) (*domain.Subscription, error) {
-	return s.sub, s.err
-}
-
-func TestBillingHandler_ErrorMapping(t *testing.T) {
-	// 1. Upstream gRPC failure -> 502 Bad Gateway
+	svc := application.NewBillingService(subs, users, stripeFake, nil, "https://discareer.co.uk")
 	mux := http.NewServeMux()
-	svc := application.NewBillingService(
-		stubSubRepo{},
-		stubUserClient{err: fmt.Errorf("%w: timeout", domain.ErrUpstreamUnavailable)},
-	)
-	httpadapter.NewBillingHandler(svc, nil).RegisterRoutes(mux)
+	httpadapter.NewHealthHandler("billing-service", httpadapter.DependencyCheck{Name: "postgres", Ping: func(context.Context) error { return nil }}).RegisterRoutes(mux)
+	httpadapter.NewBillingHandler(svc).RegisterRoutes(mux)
+	return mux, subs, users, stripeFake
+}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/subscription/status", nil)
-	req.Header.Set("X-User-Firebase-UID", "fb_1")
+func TestBillingHandler_GoldenContracts(t *testing.T) {
+	mux, _, _, _ := setupHandlerTest()
+
+	cases := []struct {
+		name       string
+		method     string
+		path       string
+		body       string
+		wantStatus int
+		golden     string
+	}{
+		{"subscription_status", http.MethodGet, "/api/subscription/subscription-status", "", http.StatusOK, "testdata/subscription_status.golden.json"},
+		{"subscription_history", http.MethodGet, "/api/subscription/subscription-history", "", http.StatusOK, "testdata/subscription_history.golden.json"},
+		{"check_access", http.MethodGet, "/api/subscription/check-access/cv_generation", "", http.StatusOK, "testdata/check_access.golden.json"},
+		{"checkout_session", http.MethodPost, "/api/subscription/create-checkout-session", `{"priceId":"price_123"}`, http.StatusCreated, "testdata/checkout_session.golden.json"},
+		{"portal_session", http.MethodPost, "/api/subscription/create-portal-session", "", http.StatusOK, "testdata/portal_session.golden.json"},
+		{"invoices", http.MethodGet, "/api/subscription/invoices", "", http.StatusOK, "testdata/invoices.golden.json"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("X-User-Firebase-UID", "fb_uid_1")
+			if tc.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d; body=%s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			testkit.AssertJSONContract(t, rec.Body.Bytes(), tc.golden)
+		})
+	}
+}
+
+func TestBillingHandler_SecurityAndErrorMapping(t *testing.T) {
+	mux, subs, users, stripeFake := setupHandlerTest()
+
+	// 401 when X-User-Firebase-UID missing
+	req := httptest.NewRequest(http.MethodGet, "/api/subscription/subscription-status", nil)
 	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+
+	// 404 unknown feature
+	req = httptest.NewRequest(http.MethodGet, "/api/subscription/check-access/nonexistent", nil)
+	req.Header.Set("X-User-Firebase-UID", "fb_uid_1")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 unknown feature, got %d", rec.Code)
+	}
+
+	// 422 missing priceId
+	req = httptest.NewRequest(http.MethodPost, "/api/subscription/create-checkout-session", strings.NewReader(`{"priceId":"   "}`))
+	req.Header.Set("X-User-Firebase-UID", "fb_uid_1")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 missing priceId, got %d", rec.Code)
+	}
+
+	// 400 safe error on Stripe bad request (never leaks raw SDK string)
+	stripeFake.PortalErr = domain.ErrStripeBadRequest
+	req = httptest.NewRequest(http.MethodPost, "/api/subscription/create-portal-session", nil)
+	req.Header.Set("X-User-Firebase-UID", "fb_uid_1")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 StripeBadRequest, got %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "sk_") {
+		t.Fatalf("response leaked secret material: %s", rec.Body.String())
+	}
+	stripeFake.PortalErr = nil
+
+	// 502 when upstream core-api unavailable
+	users.GetErr = domain.ErrUpstreamUnavailable
+	req = httptest.NewRequest(http.MethodGet, "/api/subscription/subscription-status", nil)
+	req.Header.Set("X-User-Firebase-UID", "fb_uid_1")
+	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("expected 502 on upstream error, got %d", rec.Code)
+		t.Fatalf("expected 502 upstream unavailable, got %d", rec.Code)
 	}
+	users.GetErr = nil
 
-	// 2. Local Postgres DB failure -> 500 Internal Server Error
-	mux2 := http.NewServeMux()
-	svc2 := application.NewBillingService(
-		stubSubRepo{err: errors.New("connection reset by postgres")},
-		stubUserClient{user: &domain.UserRef{ID: 1, FirebaseID: "fb_1"}},
-	)
-	httpadapter.NewBillingHandler(svc2, nil).RegisterRoutes(mux2)
-
-	req2 := httptest.NewRequest(http.MethodGet, "/api/subscription/status", nil)
-	req2.Header.Set("X-User-Firebase-UID", "fb_1")
-	rec2 := httptest.NewRecorder()
-	mux2.ServeHTTP(rec2, req2)
-	if rec2.Code != http.StatusInternalServerError {
-		t.Fatalf("expected 500 on DB error, got %d", rec2.Code)
+	// 500 when Postgres fails
+	subs.SetFailErr(errors.New("db connection dropped"))
+	req = httptest.NewRequest(http.MethodGet, "/api/subscription/subscription-status", nil)
+	req.Header.Set("X-User-Firebase-UID", "fb_uid_1")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 DB error, got %d", rec.Code)
 	}
 }
 
-func TestBillingHandler_StatusGoldenContract(t *testing.T) {
+func TestHealthHandler_OptionalDegradedAndHardFailure(t *testing.T) {
 	mux := http.NewServeMux()
-	svc := application.NewBillingService(
-		stubSubRepo{sub: &domain.Subscription{
-			ID:        "101",
-			UserID:    42,
-			Plan:      "pro_annual",
-			Provider:  "STRIPE",
-			Status:    "ACTIVE",
-			ExpiresAt: "2027-01-30T00:00:00Z",
-		}},
-		stubUserClient{user: &domain.UserRef{
-			ID:                 42,
-			FirebaseID:         "fb_ada",
-			Email:              "ada@discareer.co.uk",
-			SubscriptionStatus: "PRO",
-		}},
-	)
-	httpadapter.NewBillingHandler(svc, nil).RegisterRoutes(mux)
+	httpadapter.NewHealthHandler(
+		"billing-service",
+		httpadapter.DependencyCheck{Name: "postgres", Ping: func(context.Context) error { return nil }},
+		httpadapter.DependencyCheck{Name: "consumer", Ping: func(context.Context) error { return errors.New("reconnecting") }, Optional: true},
+	).RegisterRoutes(mux)
 
-	req := httptest.NewRequest(http.MethodGet, "/api/subscription/status", nil)
-	req.Header.Set("X-User-Firebase-UID", "fb_ada")
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 OK, got %d", rec.Code)
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"degraded"`) {
+		t.Fatalf("expected 200 degraded for optional check, got %d %s", rec.Code, rec.Body.String())
 	}
 
-	testkit.AssertJSONContract(
-		t,
-		rec.Body.Bytes(),
-		"testdata/subscription_status.golden.json",
-		testkit.MaskString("servedByPod"),
-		testkit.MaskNumber("latencyMs"),
-	)
+	muxFail := http.NewServeMux()
+	httpadapter.NewHealthHandler(
+		"billing-service",
+		httpadapter.DependencyCheck{Name: "postgres", Ping: func(context.Context) error { return errors.New("pg down") }},
+	).RegisterRoutes(muxFail)
+	rec = httptest.NewRecorder()
+	muxFail.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 for hard check failure, got %d", rec.Code)
+	}
 }

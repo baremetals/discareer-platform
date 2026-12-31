@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      "cancelledAt": null,
+      "expiresAt": "2027-01-31T00:00:00Z",
+      "isTrial": false,
+      "lastEvent": "INITIAL_PURCHASE",
+      "productId": "pro_annual",
+      "provider": "STRIPE",
+      "purchasedAt": "2026-01-31T00:00:00Z"
+    }
+  ],
+  "message": "Subscription history retrieved successfully",
+  "statusCode": 200
+}

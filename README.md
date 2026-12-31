@@ -59,7 +59,7 @@ Cross-Cutting Platform:
   - Publisher Confirms with lazy auto-reconnect in `core-api`; dual-queue TTL isolation (`notifications.otp` 5m TTL + DLQ vs. `notifications.emails` + DLQ), `prefetchCount = 1`, detached `15s` message contexts + `16s` graceful drain, and embedded XSS-safe HTML email templates delivered via Brevo REST API in `worker-service`.
 - **End-to-End OpenTelemetry Observability (`packages/observability/`):**
   - Distributed traces and metrics exported via OTLP/gRPC to Grafana LGTM (`grafana/otel-lgtm:0.15.0`) across HTTP, gRPC, and async RabbitMQ spans.
-  - Probe filtering drops `/livez` and `/readyz` noise, normalizes route span names, propagates `X-Request-Id`, and flushes telemetry on a fresh `3s` shutdown context.
+  - Probe filtering drops `/livez` and `/readyz` noise, normalises route span names, propagates `X-Request-Id`, and flushes telemetry on a fresh `3s` shutdown context.
 - **Zero-Trust Security & Supply-Chain Hardening:**
   - Edge Firebase JWT verification (`SecurityPolicy`), brute-force rate limiting (`BackendTrafficPolicy`), IDOR ownership checks on `/api/users/{id}`, verified JWT claims on `/provider`, atomic Redis Lua OTP redemption with 5-attempt lockout, and no account enumeration on `/login`.
   - Distroless non-root containers (`~15 MB`, `UID/GID 65532`, `readOnlyRootFilesystem: true`, `capabilities.drop: [ALL]`), default-deny Ingress `NetworkPolicy`, PDBs + HPAs, External Secrets Operator synced to OCI Vault, and **0 CRITICAL/HIGH CVEs** verified by Trivy.

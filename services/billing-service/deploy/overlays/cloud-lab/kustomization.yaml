@@ -7,16 +7,26 @@ images:
     newName: ghcr.io/baremetals/discareer-billing-service
     newTag: dev
 patches:
-  - target:
+  - patch: |-
+      apiVersion: apps/v1
       kind: Deployment
-      name: billing-service
-    patch: |-
-      - op: replace
-        path: /spec/replicas
-        value: 1
-      - op: add
-        path: /spec/template/spec/containers/0/imagePullPolicy
-        value: Always
+      metadata:
+        name: billing-service
+        namespace: discareer
+      spec:
+        replicas: 1
+        template:
+          spec:
+            containers:
+              - name: billing-service
+                imagePullPolicy: Always
+                env:
+                  - name: DISCAREER_DOMAIN_URL
+                    value: "https://discareer.co.uk"
+                  - name: STRIPE_PRODUCT_ID_MONTHLY
+                    value: "prod_monthly_placeholder"
+                  - name: STRIPE_PRODUCT_ID_ANNUAL
+                    value: "prod_annual_placeholder"
   - target:
       kind: HorizontalPodAutoscaler
       name: billing-service-hpa

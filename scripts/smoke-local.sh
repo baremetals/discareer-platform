@@ -47,7 +47,9 @@ if [ -n "${DEV_SMOKE_EMAIL:-}" ]; then
   curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/users/me/details/completion-status" | jq '.data | {progress, taskCount: (.tasks | length)}'
   curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/profile/master" | jq '.data | {id, email, isProfileComplete}'
   curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/users/me/autofill-profile" | jq '.data | {email, hasUkRightToWork, requiresSponsorship, cvCount: (.cvVersions | length)}'
-  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/subscription/status" | jq '{userId, isPro, status, provider}'
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/subscription/subscription-status" | jq '.data | {isPro, subscriptionStatus, trialEligible, provider}'
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/subscription/subscription-history" | jq '{statusCode, count: (.data | length)}'
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/subscription/invoices" | jq '{statusCode, message, count: (.data | length)}'
 else
   echo "=== 3. Skipping Envoy JWT check (export DEV_SMOKE_EMAIL to enable) ==="
 fi

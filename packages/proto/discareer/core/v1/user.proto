@@ -9,6 +9,7 @@ enum SubscriptionStatus {
   SUBSCRIPTION_STATUS_PRO = 3;
   SUBSCRIPTION_STATUS_CANCELLED = 4;
   SUBSCRIPTION_STATUS_EXPIRED = 5;
+  SUBSCRIPTION_STATUS_PAST_DUE = 6;
 }
 
 message UserSummary {
@@ -45,8 +46,31 @@ message GetUserByStripeCustomerIdResponse {
   UserSummary user = 1;
 }
 
+message UpdateUserBillingRequest {
+  int64 user_id = 1;
+  // Optional: UNSPECIFIED leaves subscription_status unchanged.
+  SubscriptionStatus subscription_status = 2;
+  // Optional: empty string leaves stripe_customer_id unchanged.
+  string stripe_customer_id = 3;
+}
+
+message UpdateUserBillingResponse {
+  UserSummary user = 1;
+}
+
+message GetUserFeatureUsageRequest {
+  int64 user_id = 1;
+}
+
+message GetUserFeatureUsageResponse {
+  int32 cv_version_count = 1;
+  int32 profile_count = 2;
+}
+
 service UserService {
   rpc GetUserById(GetUserByIdRequest) returns (GetUserByIdResponse);
   rpc GetUserByFirebaseId(GetUserByFirebaseIdRequest) returns (GetUserByFirebaseIdResponse);
   rpc GetUserByStripeCustomerId(GetUserByStripeCustomerIdRequest) returns (GetUserByStripeCustomerIdResponse);
+  rpc UpdateUserBilling(UpdateUserBillingRequest) returns (UpdateUserBillingResponse);
+  rpc GetUserFeatureUsage(GetUserFeatureUsageRequest) returns (GetUserFeatureUsageResponse);
 }
