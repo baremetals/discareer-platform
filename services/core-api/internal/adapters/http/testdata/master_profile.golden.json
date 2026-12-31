@@ -1,0 +1,44 @@
+{
+  "data": {
+    "careerStage": "working_professional",
+    "educationHistory": [
+      {
+        "degree": "BSc Computer Science",
+        "endDate": "Jun 2019",
+        "fieldOfStudy": "Computer Science",
+        "grade": "First Class",
+        "id": 1,
+        "institutionName": "University College London",
+        "isCurrentlyStudying": false,
+        "startDate": "Sep 2016"
+      }
+    ],
+    "email": "daniel@discareer.co.uk",
+    "fullName": "Daniel Asante",
+    "id": 101,
+    "isProfileComplete": true,
+    "location": "London, UK",
+    "professionalSummary": "Staff Platform Engineer building cloud-native Go services.",
+    "skills": [
+      "Go",
+      "Kubernetes",
+      "PostgreSQL"
+    ],
+    "userId": 1,
+    "workAuthorization": "uk_citizen_settled",
+    "workExperiences": [
+      {
+        "companyName": "discareer",
+        "employmentType": "Full-time",
+        "id": 1,
+        "isCurrentRole": true,
+        "jobTitle": "Platform Engineer",
+        "location": "London, UK",
+        "locationType": "Hybrid",
+        "startDate": "Jan 2022"
+      }
+    ]
+  },
+  "message": "Master profile retrieved successfully.",
+  "statusCode": 200
+}

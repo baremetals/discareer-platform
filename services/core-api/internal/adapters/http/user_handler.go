@@ -20,11 +20,11 @@ func NewUserHandler(svc *application.UserService) *UserHandler {
 }
 
 func (h *UserHandler) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/users/me", h.getMe)
-	mux.HandleFunc("PATCH /api/users/me", h.updateMe)
-	mux.HandleFunc("DELETE /api/users/me", h.deleteMe)
-	mux.HandleFunc("PATCH /api/users/me/device-settings", h.updateDeviceSettings)
-	mux.HandleFunc("GET /api/users/me/details/completion-status", h.getCompletionStatus)
+	mux.HandleFunc("GET /api/users/me", withRouteTimeout(crudRouteTimeout, h.getMe))
+	mux.HandleFunc("PATCH /api/users/me", withRouteTimeout(crudRouteTimeout, h.updateMe))
+	mux.HandleFunc("DELETE /api/users/me", withRouteTimeout(crudRouteTimeout, h.deleteMe))
+	mux.HandleFunc("PATCH /api/users/me/device-settings", withRouteTimeout(crudRouteTimeout, h.updateDeviceSettings))
+	mux.HandleFunc("GET /api/users/me/details/completion-status", withRouteTimeout(crudRouteTimeout, h.getCompletionStatus))
 }
 
 type userDeviceDTO struct {

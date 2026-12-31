@@ -135,8 +135,8 @@ Source of truth for existing behavior: `/Users/baremetals/Desktop/projects/disca
 | # | Legacy Module (`discareer-server`) | Target Microservice (`discareer-platform`) | Runtime | Parity Status | Notes / Dependencies |
 | :-: | :--- | :--- | :--- | :---: | :--- |
 | 1 | `identity` | `core-api` | Go | ✅ **Done** | Full 8-endpoint `/api/identity/auth/*` parity verified live |
-| 2 | `user` | `core-api` | Go | 🟡 **Partial** | `/api/users/me` & `/{id}` done; migrate remaining CRUD, soft-delete, preferences |
-| 3 | `user_profile` | `core-api` | Go | ⬜ **Planned** | Profile details, avatar/media URLs, career profile fields |
+| 2 | `user` | `core-api` | Go | ✅ **Done (`005A`)** | `/api/users/me` GET/PATCH/DELETE (event-driven `user.deleted`), `/device-settings`, single-query `/details/completion-status` (+ `core-api.completion-events` consumer); cross-domain `/career-paths`, `/suitable-roles`, `/matched-opportunities` deferred to `007`/`008` via Envoy routing |
+| 3 | `user_profile` | `core-api` | Go | ✅ **Done (`005B`)** | All 13 `/api/profile/*` endpoints (master CRUD, CV versions, AI CV parse/rewrite via `packages/aiclient`, `core-api-ai-route` `45s` timeout, caller-scoped Firebase Storage IDOR check, `TierConfigChecker`) + `GET/PATCH /api/users/me/autofill-profile` |
 | 4 | `regulatory` | `core-api` | Go | ⬜ **Planned** | Terms/Privacy acceptance, legal versions, compliance audit |
 | 5 | `billing` | `billing-service` | Go | 🟡 **Partial** | `/api/subscription/status` done; migrate Stripe checkout/portal/invoices + async RevenueCat & Stripe webhooks via RabbitMQ |
 | 6 | `notification` | `worker-service` (+ `core-api` prefs) | Go | 🟡 **Partial** | Branded Brevo OTP/Welcome/Lifecycle emails live; migrate push/in-app notifications & notification preferences |

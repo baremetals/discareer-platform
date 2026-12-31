@@ -6,27 +6,32 @@ images:
   - name: discareer/core-api
     newTag: local
 patches:
-  - target:
+  - patch: |-
+      apiVersion: apps/v1
       kind: Deployment
-      name: core-api
-    patch: |-
-      - op: add
-        path: /spec/template/spec/containers/0/imagePullPolicy
-        value: Never
-      - op: add
-        path: /spec/template/spec/containers/0/env
-        value:
-          - name: LOG_DEV_OTP
-            value: "true"
-          - name: ENABLE_GRPC_REFLECTION
-            value: "true"
-          - name: ENABLE_DEV_TOKEN
-            value: "true"
-          - name: DISCAREER_DOMAIN_URL
-            value: "https://discareer.co.uk"
-          - name: OTEL_EXPORTER_OTLP_ENDPOINT
-            value: "otel-lgtm.observability.svc.cluster.local:4317"
-          - name: OTEL_EXPORTER_OTLP_INSECURE
-            value: "true"
-          - name: RABBITMQ_URL
-            value: "amqp://discareer:discareer@rabbitmq.messaging.svc.cluster.local:5672/"
+      metadata:
+        name: core-api
+        namespace: discareer
+      spec:
+        template:
+          spec:
+            containers:
+              - name: core-api
+                imagePullPolicy: Never
+                env:
+                  - name: LOG_DEV_OTP
+                    value: "true"
+                  - name: ENABLE_GRPC_REFLECTION
+                    value: "true"
+                  - name: ENABLE_DEV_TOKEN
+                    value: "true"
+                  - name: DISCAREER_DOMAIN_URL
+                    value: "https://discareer.co.uk"
+                  - name: FIREBASE_STORAGE_BUCKET
+                    value: "discareer-dev.firebasestorage.app"
+                  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                    value: "otel-lgtm.observability.svc.cluster.local:4317"
+                  - name: OTEL_EXPORTER_OTLP_INSECURE
+                    value: "true"
+                  - name: RABBITMQ_URL
+                    value: "amqp://discareer:discareer@rabbitmq.messaging.svc.cluster.local:5672/"

@@ -53,6 +53,7 @@ jobs:
               - 'packages/proto/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+              - 'packages/aiclient/**'
               - 'packages/testkit/**'
             svc_billing_service:
               - 'services/billing-service/**'

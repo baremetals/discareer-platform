@@ -1,0 +1,29 @@
+{
+  "data": {
+    "careerStage": "working_professional",
+    "cvVersions": [
+      {
+        "fileUrl": null,
+        "id": 501,
+        "isDefault": true,
+        "sourceType": "PROFILE",
+        "updatedAt": 1735516800,
+        "versionName": "Backend Platform CV"
+      }
+    ],
+    "email": "daniel@discareer.co.uk",
+    "firstName": "Daniel",
+    "fullName": "Daniel Asante",
+    "githubUrl": null,
+    "hasUkRightToWork": true,
+    "lastName": "Asante",
+    "linkedinUrl": null,
+    "location": "London, UK",
+    "phone": null,
+    "portfolioUrl": null,
+    "requiresSponsorship": false,
+    "workAuthorization": "uk_citizen_settled"
+  },
+  "message": "Autofill profile fetched successfully.",
+  "statusCode": 200
+}

@@ -1,6 +1,6 @@
 # Mini-Plan 005: `core-api` User & Profile Bounded Context (`005A` + `005B`)
 
-- **Status:** `IN_PROGRESS (005A Done — 005B Next)`
+- **Status:** `DONE`
 - **Date:** `2026-12-30`
 - **Execution Branches (Iron Rule #4 — Two Focused PRs into `dev`):**
   - **PR 1 (`005A`):** `feat/core-api-user-domain` — Core User CRUD, Device Settings, Event-Driven Account Deletion & Single-Query Event-Driven Completion Status (**5 endpoints**)
