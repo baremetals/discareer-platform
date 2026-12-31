@@ -76,6 +76,10 @@ jobs:
               - 'packages/observability/**'
               - 'packages/aiclient/**'
               - 'packages/testkit/**'
+            svc_telemetry_service:
+              - 'services/telemetry-service/**'
+              - 'packages/observability/**'
+              - 'packages/testkit/**'
 
       - name: Build dynamic test matrices
         id: matrix
@@ -125,6 +129,9 @@ jobs:
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_ai_gateway }}" = "true" ]; then
             SVCS=$(echo "$SVCS" | jq -c '. + ["ai-gateway"]')
+          fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_telemetry_service }}" = "true" ]; then
+            SVCS=$(echo "$SVCS" | jq -c '. + ["telemetry-service"]')
           fi
           echo "services=${SVCS}" >> "$GITHUB_OUTPUT"
           echo "has_services=$(echo "$SVCS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"

@@ -76,4 +76,22 @@ else
   echo "=== 4. Skipping ai-gateway smoke (--skip-ai) ==="
 fi
 
+echo "=== 5. Checking telemetry-service POST /api/client-logs via Envoy Gateway ($GATEWAY_URL) ==="
+TELEMETRY_OK=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$GATEWAY_URL/api/client-logs" \
+  -H "Content-Type: application/json" \
+  -d '{"level":"warning","platform":"web","errorType":"SmokeCheck","message":"Local kind telemetry smoke test"}')
+if [ "$TELEMETRY_OK" != "202" ]; then
+  echo "Expected HTTP 202 from /api/client-logs, got $TELEMETRY_OK" >&2
+  exit 1
+fi
+BIG_CTX=$(printf '{"level":"error","platform":"web","message":"oversize","context":{"blob":"%s"}}' "$(head -c 2100 < /dev/zero | tr '\0' 'x')")
+TELEMETRY_422=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$GATEWAY_URL/api/client-logs" \
+  -H "Content-Type: application/json" \
+  -d "$BIG_CTX")
+if [ "$TELEMETRY_422" != "422" ]; then
+  echo "Expected HTTP 422 for >2KB context on /api/client-logs, got $TELEMETRY_422" >&2
+  exit 1
+fi
+echo "telemetry-service smoke checks PASSED (202 accepted, 422 rejected >2KB context)."
+
 echo "All local kind smoke checks PASSED."

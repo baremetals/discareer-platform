@@ -29,6 +29,8 @@ spec:
           port: 8000
         - protocol: TCP
           port: 8001
+        - protocol: TCP
+          port: 8004
 ---
 # 3. Allow ONLY billing-service pods to reach core-api gRPC (50051)
 apiVersion: networking.k8s.io/v1

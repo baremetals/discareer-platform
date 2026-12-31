@@ -138,8 +138,8 @@ Source of truth for existing behavior: `/Users/baremetals/Desktop/projects/disca
 | 1 | `identity` | `core-api` | Go | ✅ **Done** | Full 8-endpoint `/api/identity/auth/*` parity verified live |
 | 2 | `user` | `core-api` | Go | ✅ **Done (`005A`)** | `/api/users/me` GET/PATCH/DELETE (event-driven `user.deleted`), `/device-settings`, single-query `/details/completion-status` (+ `core-api.completion-events` consumer); cross-domain `/career-paths`, `/suitable-roles`, `/matched-opportunities` deferred to `007`/`008` via Envoy routing |
 | 3 | `user_profile` | `core-api` | Go | ✅ **Done (`005B`)** | All 13 `/api/profile/*` endpoints (master CRUD, CV versions, AI CV parse/rewrite via `packages/aiclient`, `core-api-ai-route` `45s` timeout, caller-scoped Firebase Storage IDOR check, `TierConfigChecker`) + `GET/PATCH /api/users/me/autofill-profile` |
-| 4 | `regulatory` | `core-api` | Go | ⬜ **Planned** | Terms/Privacy acceptance, legal versions, compliance audit |
-| 5 | `billing` | `billing-service` | Go | 🟡 **Partial** | `/api/subscription/status` done; migrate Stripe checkout/portal/invoices + async RevenueCat & Stripe webhooks via RabbitMQ |
+| 4 | `regulatory` | `opportunities-service` | Go | ⬜ **Planned** | UK Home Office Licensed Visa Sponsor Register (`/api/regulatory` + gRPC `CheckUKSponsor`) |
+| 5 | `billing` | `billing-service` | Go | 🟡 **Partial (`006A` Done)** | All 6 JWT REST routes, Stripe Checkout/Portal/Invoices, `:50053` `CheckEntitlement` gRPC + live Sanity `tierConfig`/`Billing Plans` (`007A`) done; `006B` adds RevenueCat webhook + RabbitMQ consumers (`billing.webhooks.revenuecat`, `billing.user-deleted`, `billing.user-registered`) |
 | 6 | `notification` | `worker-service` (+ `core-api` prefs) | Go | 🟡 **Partial** | Branded Brevo OTP/Welcome/Lifecycle emails live; migrate push/in-app notifications & notification preferences |
 | 7 | `assessment` | `assessment-service` | Go | ⬜ **Planned** | DISC / career assessments, scoring engine, results history |
 | 8 | `recommendation` | `assessment-service` (or `ai-service`) | Go / Python | ⬜ **Planned** | Career & opportunity recommendations derived from assessments + profile |
@@ -150,8 +150,8 @@ Source of truth for existing behavior: `/Users/baremetals/Desktop/projects/disca
 | 12b | `ai` (Chat & Autofill) | `chat-service` | Go | ⬜ **Planned** | Decoupled product service owning `conversations`/`messages`, modes, SSE HTTP & tools — consumes `packages/aiclient` |
 | 13 | `videos` | `content-service` | Go | ⬜ **Planned** | Video catalog, playback metadata, feeds |
 | 14 | `resources` | `content-service` | Go | ⬜ **Planned** | Career guides, learning resources |
-| 15 | `cms` | `content-service` | Go | ⬜ **Planned** | Static/dynamic CMS content blocks |
-| 16 | `client_logs` | `core-api` (or `telemetry-service`) | Go | ⬜ **Planned** | Mobile/web client error ingestion (enforce 2 KB context cap) → structured stdout/OTel |
+| 15 | `cms` | `packages/cms` (+ `content-service`) | Go | 🟡 **Shared Package Done (`007A`)** | Pure-stdlib Sanity GROQ client (TTL cache, singleflight, stale fallback) wired into `core-api` & `billing-service`; public HTTP routes deferred to `content-service` |
+| 16 | `client_logs` | `telemetry-service` | Go | ✅ **Done (`007B`)** | Stateless Go service (`:8004`), `Exact` public `POST /api/client-logs` (`30/min`), 16 KiB body + 20-key/2 KB context cap, full-field secret & prod PII scrubbing, structured JSON stdout + low-cardinality OTel counter |
 | 17 | `admin` | `admin-service` | Go | ⬜ **Planned** | Internal admin endpoints behind strict Envoy admin claim policy |
 
 ---

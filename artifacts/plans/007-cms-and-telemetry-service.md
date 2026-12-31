@@ -1,6 +1,6 @@
 # Mini-Plan 007: Shared Sanity CMS Package (`packages/cms`), Python Proto Cleanup & `telemetry-service` (`client_logs`)
 
-- **Status:** `IN_PROGRESS` *(007A Ready for Post-Build Appraisal — 007B Next)*
+- **Status:** `DONE` *(007A & 007B Appraised & Complete)*
 - **Date:** `2026-12-31`
 - **Branches (2-PR Split off `feat/billing-core-and-stripe` / `dev`):**
   - **PR `007A`:** `feat/cms-package-and-wiring` (Repo-wide Python proto cleanup + shared `packages/cms` Sanity GROQ client + wiring into `core-api` onboarding trials & `billing-service` live `tierConfig` / `"Billing Plans"`)

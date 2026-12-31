@@ -39,3 +39,24 @@ spec:
   timeout:
     http:
       requestTimeout: 15s
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: telemetry-rate-limit
+  namespace: discareer
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: telemetry-service-route
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - limit:
+            requests: 30
+            unit: Minute
+  timeout:
+    http:
+      requestTimeout: 10s
