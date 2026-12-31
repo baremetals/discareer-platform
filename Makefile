@@ -42,6 +42,7 @@ rabbitmq:
 deploy-core:
 	docker build -f services/core-api/Dockerfile -t discareer/core-api:local .
 	kind load docker-image discareer/core-api:local --name $(CLUSTER_NAME)
+	kubectl apply -f platform/k8s/security/firebase-jwt-policy.yaml
 	kubectl apply -k services/core-api/deploy/overlays/local
 	kubectl rollout restart deployment/core-api -n discareer
 	kubectl rollout status deployment/core-api -n discareer
