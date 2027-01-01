@@ -65,6 +65,13 @@
 4. **Verify (Deterministic Gate):** Run `make tf-fmt && make tf-validate && make lint && make test && make test-integration && make scan` + `make smoke` on local `kind`.
 5. **Post-Build Appraisal & Back-Propagate (Verifier + Generator):** Second agent audits the diff/implementation. Log any failures in `artifacts/INCIDENT_LOG.md`, update the parity map in `artifacts/00_PLATFORM_MASTER_SPEC.md`, and open PR → `dev`.
 
+### Automated Pilot Workflow (`.agents/skills/pr-ci-loop/`)
+
+This repository includes a repo-local 5-role `run_workflow` delivery pipeline at `.agents/skills/pr-ci-loop/SKILL.md` (`Planner`, `Appraiser`, `Executor`, fresh two-tier `Verifier`, and `GitHub PR & CI Watcher`).
+
+- Default modes (`plan_only`, `stage1`) **never** commit, push, or touch GitHub.
+- `mode="stage2"` and `mode="full"` (commit → feature branch off `dev` → Draft PR → multi-workflow Actions watch → Ready for Review, never auto-merge) MUST only be selected when the user explicitly requests committing, pushing, or opening a PR in that prompt.
+
 ---
 
 ## Hard Safety Rules
