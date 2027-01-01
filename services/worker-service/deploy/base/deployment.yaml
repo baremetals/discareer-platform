@@ -26,6 +26,9 @@ spec:
           envFrom:
             - secretRef:
                 name: worker-service-secrets
+            - secretRef:
+                name: worker-service-firebase-secrets
+                optional: true
           securityContext:
             runAsNonRoot: true
             runAsUser: 65532
@@ -38,7 +41,7 @@ spec:
               drop:
                 - ALL
           ports:
-            - name: health
+            - name: http
               containerPort: 8002
           readinessProbe:
             httpGet:
@@ -60,4 +63,4 @@ spec:
               memory: 32Mi
             limits:
               cpu: 250m
-              memory: 96Mi
+              memory: 128Mi

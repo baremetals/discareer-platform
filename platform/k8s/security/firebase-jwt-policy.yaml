@@ -14,6 +14,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: core-api-ai-route
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: worker-service-route
   jwt:
     providers:
       - name: firebase

@@ -272,3 +272,45 @@ func TestMemorySubscriptionRepo_UpsertValidation(t *testing.T) {
 		t.Fatalf("expected ErrInvalidInput for empty original_tx_id, got %v", err)
 	}
 }
+
+func TestBillingService_CMSOverridesAndFallback(t *testing.T) {
+	ctx := context.Background()
+	svc, _, users, stripeFake, _ := newTestBillingService()
+	cmsFake := memory.NewCMSConfigFake()
+	cmsFake.TierRules["free"] = map[string]domain.FeatureRule{
+		"cv_versions": {Type: domain.EntitlementLimit, LimitVal: 3},
+	}
+	cmsFake.PlanDisplays["pro"] = "discareer Pro Plan"
+	svc.WithCMSConfig(cmsFake)
+
+	users.Seed(domain.UserRef{ID: 40, FirebaseID: "fb_40", SubscriptionStatus: domain.StatusFree})
+	users.Seed(domain.UserRef{ID: 41, FirebaseID: "fb_41", SubscriptionStatus: domain.StatusPro, StripeCustomerID: "cus_41"})
+
+	// 1. Live CMS lowers free cv_versions limit to 3 -> usage 3 denied
+	dec, err := svc.CheckEntitlement(ctx, 40, "fb_40", "cv_versions", 3, domain.StatusFree)
+	if err != nil || dec.Allowed || dec.DenialReason != domain.DenialLimitReached || dec.Limit != 3 {
+		t.Fatalf("expected CMS limit=3 denial, got %+v, err=%v", dec, err)
+	}
+
+	// 2. cmsAvailable && !foundInCMS denies with DenialUnconfigured (Appraisal Finding #5)
+	dec, err = svc.CheckEntitlement(ctx, 40, "fb_40", "cv_ai_rewrite", 0, domain.StatusFree)
+	if err != nil || dec.Allowed || dec.DenialReason != domain.DenialUnconfigured {
+		t.Fatalf("expected DenialUnconfigured when cmsAvailable && !foundInCMS, got %+v, err=%v", dec, err)
+	}
+
+	// 3. When CMS becomes unavailable, falls back seamlessly to static domain.TierConfig (limit=5)
+	cmsFake.Available = false
+	dec, err = svc.CheckEntitlement(ctx, 40, "fb_40", "cv_versions", 3, domain.StatusFree)
+	if err != nil || !dec.Allowed || dec.Limit != 5 {
+		t.Fatalf("expected static TIER_CONFIG fallback (limit=5, allowed=true), got %+v, err=%v", dec, err)
+	}
+
+	// 4. Billing Plans display name applied on GetInvoices
+	cmsFake.Available = true
+	if _, err := svc.GetInvoices(ctx, "fb_41"); err != nil {
+		t.Fatalf("GetInvoices: %v", err)
+	}
+	if stripeFake.LastInvoicePlan != "discareer Pro Plan" {
+		t.Fatalf("expected CMS display plan 'discareer Pro Plan', got %q", stripeFake.LastInvoicePlan)
+	}
+}

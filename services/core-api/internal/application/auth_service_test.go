@@ -330,3 +330,112 @@ func TestConfirmRestore_FirebaseFailureLeavesPostgresDeleted(t *testing.T) {
 		t.Fatalf("expected user to remain deleted after Firebase failure, got status=%q", u.Status)
 	}
 }
+
+type stubOnboardingPolicy struct {
+	policy domain.OnboardingPolicy
+}
+
+func (s stubOnboardingPolicy) ResolveOnboardingPolicy(_ context.Context, _ string) domain.OnboardingPolicy {
+	return s.policy
+}
+
+func TestAuthService_OnboardingPolicyEmitsTrialEventAndNormalizesMetadata(t *testing.T) {
+	ctx := context.Background()
+	users := memory.NewUserRepo()
+	otpStore := newFakeOTPStore()
+	identity := newFakeIdentity()
+	pub := &fakePublisher{}
+
+	svc := application.NewAuthService(users, otpStore, identity, pub, "https://discareer.co.uk", false).
+		WithOnboardingPolicy(stubOnboardingPolicy{
+			policy: domain.OnboardingPolicy{Status: "TRIAL", TrialDays: 14},
+		})
+
+	// 1. Email registration stores policy in PendingAuth and publishes TrialDays on verify
+	if err := svc.InitiateRegistration(ctx, application.RegisterInput{
+		Email:         "student@discareer.co.uk",
+		FirstName:     "Ada",
+		LastName:      "Lovelace",
+		AcceptedTerms: true,
+		AppType:       "web",
+		Channel:       "studentCampaign",
+		Intent:        "grad_scheme",
+	}); err != nil {
+		t.Fatalf("InitiateRegistration: %v", err)
+	}
+
+	if len(pub.otps) != 1 {
+		t.Fatalf("expected 1 OTP published, got %d", len(pub.otps))
+	}
+	if _, err := svc.VerifyRegistrationOTP(ctx, "student@discareer.co.uk", pub.otps[0].OTPCode); err != nil {
+		t.Fatalf("VerifyRegisterOTP: %v", err)
+	}
+
+	u, err := users.GetByEmail(ctx, "student@discareer.co.uk")
+	if err != nil {
+		t.Fatalf("GetByEmail: %v", err)
+	}
+	if u.UserMetadata["onboarding_channel"] != "student_campaign" || u.UserMetadata["onboarding_intent"] != "grad_scheme" {
+		t.Fatalf("unexpected user_metadata: %+v", u.UserMetadata)
+	}
+	if u.SubscriptionStatus != "free" {
+		t.Fatalf("expected initial DB status 'free' (async flip via 006B), got %q", u.SubscriptionStatus)
+	}
+	if len(pub.registered) != 1 || pub.registered[0].FirebaseID == "" || pub.registered[0].TrialDays != 14 || pub.registered[0].TrialProductID != domain.OnboardingTrialProductID {
+		t.Fatalf("expected UserRegistered with TrialDays=14, got %+v", pub.registered)
+	}
+
+	// 2. Social signup (/provider) also normalizes channel and publishes TrialDays
+	identity.tokens["tok_social_trial"] = &ports.VerifiedIdentity{
+		UID:           "fb_social_trial",
+		Email:         "social.trial@discareer.co.uk",
+		EmailVerified: true,
+		Provider:      domain.ProviderGoogle,
+	}
+	socialUser, err := svc.ProviderLogin(ctx, application.ProviderLoginInput{
+		Email:         "social.trial@discareer.co.uk",
+		FirstName:     "Grace",
+		LastName:      "Hopper",
+		AcceptedTerms: true,
+		FirebaseID:    "fb_social_trial",
+		Provider:      domain.ProviderGoogle,
+		RawIDToken:    "tok_social_trial",
+		Channel:       "ukVisaPromo",
+		Intent:        "skilled_worker",
+	})
+	if err != nil {
+		t.Fatalf("ProviderLogin: %v", err)
+	}
+	if socialUser.UserMetadata["onboarding_channel"] != "uk_visa_promo" || socialUser.UserMetadata["onboarding_intent"] != "skilled_worker" {
+		t.Fatalf("unexpected social user_metadata: %+v", socialUser.UserMetadata)
+	}
+	if len(pub.registered) != 2 || pub.registered[1].FirebaseID != "fb_social_trial" || pub.registered[1].TrialDays != 14 || pub.registered[1].TrialProductID != domain.OnboardingTrialProductID {
+		t.Fatalf("expected 2nd UserRegistered with TrialDays=14, got %+v", pub.registered)
+	}
+
+	// 3. FREE policy publishes TrialDays == 0
+	svcFree := application.NewAuthService(users, otpStore, identity, pub, "https://discareer.co.uk", false).
+		WithOnboardingPolicy(stubOnboardingPolicy{
+			policy: domain.OnboardingPolicy{Status: "FREE", TrialDays: 0},
+		})
+	identity.tokens["tok_social_free"] = &ports.VerifiedIdentity{
+		UID:           "fb_social_free",
+		Email:         "social.free@discareer.co.uk",
+		EmailVerified: true,
+		Provider:      domain.ProviderGoogle,
+	}
+	if _, err := svcFree.ProviderLogin(ctx, application.ProviderLoginInput{
+		Email:         "social.free@discareer.co.uk",
+		FirstName:     "Alan",
+		LastName:      "Turing",
+		AcceptedTerms: true,
+		FirebaseID:    "fb_social_free",
+		Provider:      domain.ProviderGoogle,
+		RawIDToken:    "tok_social_free",
+	}); err != nil {
+		t.Fatalf("ProviderLogin free: %v", err)
+	}
+	if len(pub.registered) != 3 || pub.registered[2].TrialDays != 0 {
+		t.Fatalf("expected 3rd UserRegistered with TrialDays=0, got %+v", pub.registered)
+	}
+}

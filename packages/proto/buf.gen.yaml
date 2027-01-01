@@ -7,7 +7,7 @@ managed:
 inputs:
   - directory: .
 plugins:
-  # Go stubs (core-api, billing-service, worker-service)
+  # Go stubs (core-api, billing-service, worker-service, ai-gateway)
   - remote: buf.build/protocolbuffers/go
     out: gen/go
     opt:
@@ -16,10 +16,3 @@ plugins:
     out: gen/go
     opt:
       - paths=source_relative
-  # Python stubs (ai-service)
-  - remote: buf.build/protocolbuffers/python
-    out: gen/python
-  - remote: buf.build/protocolbuffers/pyi
-    out: gen/python
-  - remote: buf.build/grpc/python
-    out: gen/python

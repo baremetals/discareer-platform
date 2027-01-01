@@ -37,20 +37,26 @@ jobs:
               - 'packages/events/**'
               - 'packages/observability/**'
               - 'packages/aiclient/**'
+              - 'packages/cms/**'
             billing_service:
               - 'services/billing-service/**'
               - 'packages/proto/**'
               - 'packages/observability/**'
+              - 'packages/cms/**'
             worker_service:
               - 'services/worker-service/**'
               - 'packages/events/**'
               - 'packages/observability/**'
+              - 'packages/cms/**'
             ai_gateway:
               - 'services/ai-gateway/**'
               - 'packages/proto/**'
               - 'packages/events/**'
               - 'packages/observability/**'
               - 'packages/aiclient/**'
+            telemetry_service:
+              - 'services/telemetry-service/**'
+              - 'packages/observability/**'
 
       - name: Build publish matrix
         id: matrix
@@ -72,6 +78,9 @@ jobs:
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.ai_gateway }}" = "true" ]; then
             SVCS=$(echo "$SVCS" | jq -c '. + ["ai-gateway"]')
+          fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.telemetry_service }}" = "true" ]; then
+            SVCS=$(echo "$SVCS" | jq -c '. + ["telemetry-service"]')
           fi
           echo "services=${SVCS}" >> "$GITHUB_OUTPUT"
           echo "has_services=$(echo "$SVCS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"

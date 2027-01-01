@@ -5,10 +5,12 @@ go 1.27.5
 replace discareer.co.uk/proto => ../../packages/proto/gen/go
 
 require (
+	discareer.co.uk/cms v0.0.0-00010101000000-000000000000
 	discareer.co.uk/observability v0.0.0-00010101000000-000000000000
 	discareer.co.uk/proto v0.0.0-00010101000000-000000000000
 	discareer.co.uk/testkit v0.0.0-00010101000000-000000000000
 	github.com/jackc/pgx/v5 v5.14.0
+	github.com/stripe/stripe-go/v82 v82.5.1
 	google.golang.org/grpc v1.86.0
 )
 
@@ -55,7 +57,6 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.6 // indirect
 	github.com/sirupsen/logrus v1.9.4 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
-	github.com/stripe/stripe-go/v82 v82.5.1 // indirect
 	github.com/testcontainers/testcontainers-go v0.45.0 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
@@ -83,6 +84,8 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
+
+replace discareer.co.uk/cms => ../../packages/cms
 
 replace discareer.co.uk/observability => ../../packages/observability
 

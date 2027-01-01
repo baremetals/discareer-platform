@@ -41,6 +41,8 @@ type ProviderLoginInput struct {
 	Provider      string
 	ProviderID    string
 	RawIDToken    string
+	Channel       string
+	Intent        string
 }
 
 type VerifyOTPResult struct {
@@ -50,13 +52,14 @@ type VerifyOTPResult struct {
 }
 
 type AuthService struct {
-	users     ports.UserRepository
-	otpStore  ports.OTPStore
-	identity  ports.IdentityProvider
-	publisher ports.EventPublisher
-	domainURL string
-	logDevOTP bool
-	nowFn     func() time.Time
+	users      ports.UserRepository
+	otpStore   ports.OTPStore
+	identity   ports.IdentityProvider
+	publisher  ports.EventPublisher
+	onboarding ports.OnboardingPolicyProvider
+	domainURL  string
+	logDevOTP  bool
+	nowFn      func() time.Time
 }
 
 func NewAuthService(
@@ -81,6 +84,18 @@ func NewAuthService(
 	}
 }
 
+func (s *AuthService) WithOnboardingPolicy(provider ports.OnboardingPolicyProvider) *AuthService {
+	s.onboarding = provider
+	return s
+}
+
+func (s *AuthService) resolveOnboardingPolicy(ctx context.Context, channel string) domain.OnboardingPolicy {
+	if s.onboarding == nil {
+		return domain.OnboardingPolicy{Status: "FREE", TrialDays: 0}
+	}
+	return s.onboarding.ResolveOnboardingPolicy(ctx, channel)
+}
+
 func generateOTP() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
@@ -103,15 +118,19 @@ func (s *AuthService) InitiateRegistration(ctx context.Context, in RegisterInput
 		return err
 	}
 
+	policy := s.resolveOnboardingPolicy(ctx, in.Channel)
+
 	pending := domain.PendingAuth{
-		Email:         norm,
-		FirstName:     strings.TrimSpace(in.FirstName),
-		LastName:      strings.TrimSpace(in.LastName),
-		AcceptedTerms: in.AcceptedTerms,
-		AppType:       in.AppType,
-		Channel:       in.Channel,
-		Intent:        in.Intent,
-		LastResendAt:  s.nowFn(),
+		Email:                     norm,
+		FirstName:                 strings.TrimSpace(in.FirstName),
+		LastName:                  strings.TrimSpace(in.LastName),
+		AcceptedTerms:             in.AcceptedTerms,
+		AppType:                   in.AppType,
+		Channel:                   domain.CamelToSnake(in.Channel),
+		Intent:                    strings.TrimSpace(in.Intent),
+		InitialSubscriptionStatus: strings.ToUpper(strings.TrimSpace(policy.Status)),
+		TrialDurationDays:         policy.TrialDays,
+		LastResendAt:              s.nowFn(),
 	}
 	if err := s.otpStore.SavePending(ctx, domain.OTPPrefixRegistration, norm, pending, otpTTL); err != nil {
 		return fmt.Errorf("save pending registration: %w", err)
@@ -157,17 +176,24 @@ func (s *AuthService) VerifyRegistrationOTP(ctx context.Context, email, code str
 		Role:          "user",
 		Provider:      domain.ProviderEmail,
 		AcceptedTerms: pending.AcceptedTerms,
+		UserMetadata:  domain.BuildOnboardingMetadata(pending.Channel, pending.Intent),
 	})
 	if err != nil {
 		return nil, err
 	}
 
 	if s.publisher != nil {
-		if pubErr := s.publisher.PublishUserRegistered(ctx, events.UserRegistered{
-			UserID:    created.ID,
-			Email:     created.Email,
-			FirstName: created.FirstName,
-		}); pubErr != nil {
+		regEvt := events.UserRegistered{
+			UserID:     created.ID,
+			FirebaseID: created.FirebaseID,
+			Email:      created.Email,
+			FirstName:  created.FirstName,
+		}
+		if strings.EqualFold(pending.InitialSubscriptionStatus, "TRIAL") && pending.TrialDurationDays > 0 {
+			regEvt.TrialDays = pending.TrialDurationDays
+			regEvt.TrialProductID = domain.OnboardingTrialProductID
+		}
+		if pubErr := s.publisher.PublishUserRegistered(ctx, regEvt); pubErr != nil {
 			slog.Error("failed to publish user.registered welcome event", "user_id", created.ID, "err", pubErr)
 		}
 	}
@@ -344,6 +370,8 @@ func (s *AuthService) ProviderLogin(ctx context.Context, in ProviderLoginInput) 
 		return user, nil
 	}
 
+	policy := s.resolveOnboardingPolicy(ctx, in.Channel)
+
 	created, err := s.users.Create(ctx, &domain.User{
 		Email:         verifiedEmail,
 		FirstName:     strings.TrimSpace(in.FirstName),
@@ -354,17 +382,24 @@ func (s *AuthService) ProviderLogin(ctx context.Context, in ProviderLoginInput) 
 		Provider:      verifiedProvider,
 		ProviderID:    in.ProviderID,
 		AcceptedTerms: in.AcceptedTerms,
+		UserMetadata:  domain.BuildOnboardingMetadata(in.Channel, in.Intent),
 	})
 	if err != nil {
 		return nil, err
 	}
 
 	if s.publisher != nil {
-		if pubErr := s.publisher.PublishUserRegistered(ctx, events.UserRegistered{
-			UserID:    created.ID,
-			Email:     created.Email,
-			FirstName: created.FirstName,
-		}); pubErr != nil {
+		regEvt := events.UserRegistered{
+			UserID:     created.ID,
+			FirebaseID: created.FirebaseID,
+			Email:      created.Email,
+			FirstName:  created.FirstName,
+		}
+		if strings.EqualFold(policy.Status, "TRIAL") && policy.TrialDays > 0 {
+			regEvt.TrialDays = policy.TrialDays
+			regEvt.TrialProductID = domain.OnboardingTrialProductID
+		}
+		if pubErr := s.publisher.PublishUserRegistered(ctx, regEvt); pubErr != nil {
 			slog.Error("failed to publish user.registered welcome event", "user_id", created.ID, "err", pubErr)
 		}
 	}

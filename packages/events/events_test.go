@@ -2,6 +2,7 @@ package events_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,4 +100,59 @@ func TestUserDomainEvents_EnvelopeRoundTrip(t *testing.T) {
 			t.Fatalf("unexpected completion event: %+v / %+v", env, payload)
 		}
 	})
+}
+
+func TestUserRegistered_TrialFieldsBackwardsCompatible(t *testing.T) {
+	// Without trial fields -> omitempty keeps wire payload identical for free signups
+	envFree, err := events.NewEnvelope(events.EventUserRegistered, "req-reg-1", events.UserRegistered{
+		UserID:    10,
+		Email:     "free@discareer.co.uk",
+		FirstName: "Ada",
+	})
+	if err != nil {
+		t.Fatalf("NewEnvelope free: %v", err)
+	}
+	if strings.Contains(string(envFree.Payload), "trialDays") {
+		t.Fatalf("expected trialDays omitted when zero, got %s", string(envFree.Payload))
+	}
+
+	// With trial fields -> preserved across JSON round-trip
+	envTrial, err := events.NewEnvelope(events.EventUserRegistered, "req-reg-2", events.UserRegistered{
+		UserID:         11,
+		Email:          "trial@discareer.co.uk",
+		FirstName:      "Grace",
+		TrialDays:      14,
+		TrialProductID: "ONBOARDING-PRO-TRIAL",
+	})
+	if err != nil {
+		t.Fatalf("NewEnvelope trial: %v", err)
+	}
+	var decoded events.UserRegistered
+	if err := json.Unmarshal(envTrial.Payload, &decoded); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if decoded.TrialDays != 14 || decoded.TrialProductID != "ONBOARDING-PRO-TRIAL" {
+		t.Fatalf("unexpected decoded trial payload: %+v", decoded)
+	}
+}
+
+func TestInAppNotificationRequested_EnvelopeRoundTrip(t *testing.T) {
+	env, err := events.NewEnvelope(events.EventInAppNotificationRequested, "req-inapp-1", events.InAppNotificationRequested{
+		TemplateKey:         "welcome_user",
+		RecipientFirebaseID: "fb_uid_1",
+		Variables:           map[string]string{"first_name": "Ada"},
+		RelatedItemID:       "item_42",
+		RelatedItemType:     "recommendation",
+		IdempotencyKey:      "welcome-fb_uid_1",
+	})
+	if err != nil {
+		t.Fatalf("NewEnvelope: %v", err)
+	}
+	var decoded events.InAppNotificationRequested
+	if err := json.Unmarshal(env.Payload, &decoded); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if env.EventType != events.EventInAppNotificationRequested || decoded.TemplateKey != "welcome_user" || decoded.RecipientFirebaseID != "fb_uid_1" || decoded.IdempotencyKey != "welcome-fb_uid_1" {
+		t.Fatalf("unexpected decoded payload: %+v", decoded)
+	}
 }

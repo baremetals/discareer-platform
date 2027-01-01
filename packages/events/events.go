@@ -9,11 +9,12 @@ import (
 )
 
 const (
-	EventLoginOTPRequested       = "auth.login_otp.requested"
-	EventUserRegistered          = "auth.user.registered"
-	EventLifecycleEmailRequested = "notifications.lifecycle_email.requested"
-	EventUserDeleted             = "user.deleted"
-	EventUserCompletionUpdated   = "user.completion.updated"
+	EventLoginOTPRequested          = "auth.login_otp.requested"
+	EventUserRegistered             = "auth.user.registered"
+	EventLifecycleEmailRequested    = "notifications.lifecycle_email.requested"
+	EventInAppNotificationRequested = "notifications.in_app.requested"
+	EventUserDeleted                = "user.deleted"
+	EventUserCompletionUpdated      = "user.completion.updated"
 )
 
 // TraceCarrier adapts Envelope.Trace for OpenTelemetry W3C Inject/Extract
@@ -50,9 +51,21 @@ type LoginOTPRequested struct {
 }
 
 type UserRegistered struct {
-	UserID    int64  `json:"userId"`
-	Email     string `json:"email"`
-	FirstName string `json:"firstName"`
+	UserID         int64  `json:"userId"`
+	FirebaseID     string `json:"firebaseId,omitempty"`
+	Email          string `json:"email"`
+	FirstName      string `json:"firstName"`
+	TrialDays      int    `json:"trialDays,omitempty"`
+	TrialProductID string `json:"trialProductId,omitempty"`
+}
+
+type InAppNotificationRequested struct {
+	TemplateKey         string            `json:"templateKey"`
+	RecipientFirebaseID string            `json:"recipientFirebaseId"`
+	Variables           map[string]string `json:"variables,omitempty"`
+	RelatedItemID       string            `json:"relatedItemId,omitempty"`
+	RelatedItemType     string            `json:"relatedItemType,omitempty"`
+	IdempotencyKey      string            `json:"idempotencyKey,omitempty"`
 }
 
 type LifecycleEmailRequested struct {

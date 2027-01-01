@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"discareer.co.uk/events"
+	"discareer.co.uk/worker-service/internal/adapters/memory"
 	"discareer.co.uk/worker-service/internal/application"
 	"discareer.co.uk/worker-service/internal/domain"
 )
@@ -133,5 +134,77 @@ func TestOTPHandler_MalformedPayloadRoutesToDLQ(t *testing.T) {
 	err := handler.Handle(context.Background(), env)
 	if !errors.Is(err, domain.ErrPermanentFailure) {
 		t.Fatalf("expected ErrPermanentFailure, got %v", err)
+	}
+}
+
+func TestOTPHandler_WelcomeAlsoTriggersBestEffortInAppNotification(t *testing.T) {
+	sender := &fakeEmailSender{}
+	store := memory.NewNotificationStore()
+	templates := memory.NewTemplateProvider()
+	templates.Set("welcome_user", &domain.NotificationTemplate{
+		Key:             "welcome_user",
+		Type:            "system",
+		Title:           "Welcome",
+		MessageTemplate: "Hi {first_name}!",
+	})
+	inAppSvc := application.NewInAppNotificationService(store, templates)
+	handler := application.NewOTPNotificationHandler(sender).WithInAppService(inAppSvc)
+
+	env := mustEnvelope(t, events.EventUserRegistered, time.Now().UTC(), events.UserRegistered{
+		UserID:     42,
+		FirebaseID: "fb-uid-42",
+		Email:      "newuser@discareer.co.uk",
+		FirstName:  "Daniel",
+	})
+
+	if err := handler.Handle(context.Background(), env); err != nil {
+		t.Fatalf("expected nil error, got %v", err)
+	}
+	if sender.welcomeCalls.Load() != 1 {
+		t.Fatalf("expected 1 welcome email, got %d", sender.welcomeCalls.Load())
+	}
+	doc, ok := store.Get("welcome-fb-uid-42")
+	if !ok || doc.Message != "Hi Daniel!" {
+		t.Fatalf("expected welcome in-app doc, got ok=%v doc=%+v", ok, doc)
+	}
+
+	// Even when Firestore fails, Welcome handler MUST still return nil so Welcome email isn't duplicated on retry.
+	store.CreateErr = errors.New("firestore outage")
+	env2 := mustEnvelope(t, events.EventUserRegistered, time.Now().UTC(), events.UserRegistered{
+		UserID:     43,
+		FirebaseID: "fb-uid-43",
+		Email:      "other@discareer.co.uk",
+		FirstName:  "Ada",
+	})
+	if err := handler.Handle(context.Background(), env2); err != nil {
+		t.Fatalf("expected best-effort welcome in-app failure to still ACK (nil), got %v", err)
+	}
+}
+
+func TestOTPHandler_InAppNotificationSingleAttemptNoDoubleRetry(t *testing.T) {
+	store := memory.NewNotificationStore()
+	store.CreateErr = errors.New("transient firestore 503")
+	templates := memory.NewTemplateProvider()
+	templates.Set("job_match", &domain.NotificationTemplate{
+		Key:             "job_match",
+		Type:            "job_match",
+		Title:           "New Match",
+		MessageTemplate: "Check out {role}",
+	})
+	inAppSvc := application.NewInAppNotificationService(store, templates)
+	handler := application.NewOTPNotificationHandler(&fakeEmailSender{}).WithInAppService(inAppSvc)
+
+	env := mustEnvelope(t, events.EventInAppNotificationRequested, time.Now().UTC(), events.InAppNotificationRequested{
+		TemplateKey:         "job_match",
+		RecipientFirebaseID: "fb-uid-99",
+		Variables:           map[string]string{"role": "Go Engineer"},
+	})
+
+	err := handler.Handle(context.Background(), env)
+	if !errors.Is(err, domain.ErrTransientFailure) {
+		t.Fatalf("expected ErrTransientFailure for broker retry queue, got %v", err)
+	}
+	if store.CreateCalls() != 1 {
+		t.Fatalf("expected exactly 1 attempt per delivery (zero double-retry), got %d", store.CreateCalls())
 	}
 }

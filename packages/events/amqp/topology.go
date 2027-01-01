@@ -15,6 +15,9 @@ const (
 	QueueNotificationsOTPDLQ        = "notifications.otp.dlq"
 	QueueNotificationsEmails        = "notifications.emails"
 	QueueNotificationsEmailsDLQ     = "notifications.emails.dlq"
+	QueueNotificationsInApp         = "notifications.in_app"
+	QueueNotificationsInAppRetry    = "notifications.in_app.retry"
+	QueueNotificationsInAppDLQ      = "notifications.in_app.dlq"
 	QueueAIJobs                     = "ai.jobs"
 	QueueAIJobsRetry                = "ai.jobs.retry"
 	QueueAIJobsDLQ                  = "ai.jobs.dlq"
@@ -23,6 +26,7 @@ const (
 	OTPMessageTTLMs                 = int32(300_000)   // 5 minutes — matches OTP validity window
 	AIJobMessageTTLMs               = int32(3_600_000) // 1 hour — bounded retention for async AI jobs
 	AIJobRetryDelayTTLMs            = int32(5_000)     // 5 seconds — non-blocking delayed retry
+	InAppRetryDelayTTLMs            = int32(5_000)     // 5 seconds — non-blocking delayed retry
 )
 
 // DeclareTopology idempotently creates exchanges, queues, bindings, and DLQs.
@@ -119,6 +123,32 @@ func DeclareTopology(ch *amqp.Channel) error {
 	}
 	if err := ch.QueueBind(QueueCoreAPICompletionEvents, events.EventUserCompletionUpdated, ExchangeName, false, nil); err != nil {
 		return fmt.Errorf("bind completion events queue: %w", err)
+	}
+
+	// 5. In-app Firestore notifications queue (+ default-exchange delayed retry + DLQ)
+	if _, err := ch.QueueDeclare(QueueNotificationsInAppDLQ, true, false, false, false, nil); err != nil {
+		return fmt.Errorf("declare in_app dlq: %w", err)
+	}
+	if err := ch.QueueBind(QueueNotificationsInAppDLQ, QueueNotificationsInAppDLQ, DLXName, false, nil); err != nil {
+		return fmt.Errorf("bind in_app dlq: %w", err)
+	}
+	inAppArgs := amqp.Table{
+		"x-dead-letter-exchange":    DLXName,
+		"x-dead-letter-routing-key": QueueNotificationsInAppDLQ,
+	}
+	if _, err := ch.QueueDeclare(QueueNotificationsInApp, true, false, false, false, inAppArgs); err != nil {
+		return fmt.Errorf("declare in_app queue: %w", err)
+	}
+	if err := ch.QueueBind(QueueNotificationsInApp, events.EventInAppNotificationRequested, ExchangeName, false, nil); err != nil {
+		return fmt.Errorf("bind in_app queue: %w", err)
+	}
+	inAppRetryArgs := amqp.Table{
+		"x-message-ttl":             InAppRetryDelayTTLMs,
+		"x-dead-letter-exchange":    "",
+		"x-dead-letter-routing-key": QueueNotificationsInApp,
+	}
+	if _, err := ch.QueueDeclare(QueueNotificationsInAppRetry, true, false, false, false, inAppRetryArgs); err != nil {
+		return fmt.Errorf("declare in_app retry queue: %w", err)
 	}
 
 	return nil

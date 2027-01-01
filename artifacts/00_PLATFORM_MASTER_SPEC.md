@@ -37,7 +37,7 @@
 | **Local K8s Cluster** | 3-node `kind` cluster (`local/kind-config.yaml`, 1 control-plane + 2 workers, `localhost:8080 -> 30080`) | ✅ Live |
 | **API Gateway / Edge** | Envoy Gateway (Kubernetes Gateway API): `EnvoyProxy` (`NodePort`, `externalTrafficPolicy: Cluster`), `Gateway`, `SecurityPolicy` (Firebase RS256 JWKS verification injecting trusted `X-User-Firebase-UID` & `X-User-Email`), `BackendTrafficPolicy` (`10/min` auth, `60/min` API) | ✅ Live |
 | **Secrets Management** | External Secrets Operator (ESO) syncing from Oracle Cloud Vault (`discareer-dev-vault`, `uk-london-1`) into K8s Secrets (`1h` refresh) — zero secrets in Git | ✅ Live |
-| **Contract-First gRPC** | `packages/proto/` using Buf v2 (`buf lint` + `buf breaking`), generating both Go (`gen/go`) and Python (`gen/python`) stubs; Headless Service (`clusterIP: None`) + `dns:///` + `round_robin` + `2s` deadlines | ✅ Live |
+| **Contract-First gRPC** | `packages/proto/` using Buf v2 (`buf lint` + `buf breaking`), generating Go (`gen/go`) stubs (Python stubs removed in `007A`); Headless Service (`clusterIP: None`) + `dns:///` + `round_robin` + `2s` deadlines | ✅ Live |
 | **Async Event Bus** | `packages/events/` (broker-agnostic `Envelope` + W3C `TraceCarrier`) + isolated `packages/events/amqp/topology.go` on RabbitMQ `4.0-management-alpine` (`localhost:15672`); dual queues (`notifications.otp` 5m TTL + DLQ, `notifications.emails` durable + DLQ) | ✅ Live |
 | **Distributed Observability** | `packages/observability/` (OTLP/gRPC traces + 15s metrics, `/livez`/`/readyz` probe filtering, route-normalized spans, `X-Request-Id`, `statusRecorder.Unwrap()`, fresh `3s` shutdown flush) → Grafana LGTM (`grafana/otel-lgtm:0.15.0`, `localhost:3000`); verified 3-span async traces (`core-api` → `eventbus.publish` → `worker.consume`) | ✅ Live |
 | **Two-Layer OCI Terraform** | Layer 0 (`bootstrap/`: state bucket + GitHub OIDC Service User + Identity Propagation Trust), Layer 1 (`environments/dev/`: isolated compartment, 3-tier VCN, locked-down Default Security List closing TCP 22, brownfield Vault link), Layer 2 (`services/*/infra/terraform/`: isolated per-service states, Zero-Trust NSGs, private artifact buckets). Native Terraform `backend "oci"` with built-in locking | ✅ Live (£0) |
@@ -52,9 +52,8 @@
    - `/api/users/me` & `/api/users/{id}` with IDOR ownership enforcement (`401`/`403`).
 2. **`services/billing-service` (Go Hexagonal · `:8001` REST · 2 replicas)**
    - `GET /api/subscription/status`: calls `core-api` over gRPC (`round_robin`, `2s` deadline), queries real Postgres `subscriptions` table with cross-platform Pro fallback (`STRIPE`/`LOCAL`), maps upstream gRPC failures to `502` vs. local DB failures to `500`.
-3. **`services/worker-service` (Go Hexagonal · `:8002` health · 2 replicas)**
-   - Multi-queue RabbitMQ consumer (`prefetchCount = 1`, hostname consumer tag, per-session reconnect cancel context, detached `15s` `msgCtx` + `16s` graceful drain).
-   - Embedded XSS-safe branded `discareer` HTML templates (`otp_magic_link.html`, `welcome_dark.html`, `lifecycle_email.html`) delivered live via Brevo REST API (`4xx` permanent → DLQ, `5xx`/network → retry).
+3. **`services/worker-service` (Go Hexagonal · `:8002` REST + health · 2 replicas)**
+   - Unified Messaging & Notifications service: multi-queue RabbitMQ consumer (`notifications.otp`, `notifications.emails`, `notifications.in_app` + confirm-verified delayed `.retry` + `.dlq`), embedded XSS-safe branded `discareer` Brevo emails, Sanity-templated idempotent Firestore in-app notifications (`packages/cms` + `welcome_user` on registration), and 4 JWT-protected `/api/notifications/*` REST endpoints behind Envoy Gateway (`firebase-jwt-auth` + `api-rate-limit`).
 4. **`services/ai-gateway` (Go Hexagonal · `:50052` internal gRPC + `:8003` health · 2 replicas) + `packages/aiclient`**
    - Centralized internal-only Gemini Developer API gateway (`discareer.ai.v1`, ADR 005): `GenerateText`, `GenerateStructured` (native `ResponseJsonSchema` + server validation + single auto-repair retry), bidirectional `StreamChat` (parallel `ToolCallBatch` + Hexagonal `ThoughtSignature`), durable RabbitMQ async pipeline (`ai.jobs`/`ai.jobs.retry`/`ai.jobs.dlq`) with 2-phase Redis idempotency, single-key Redis priority RPM limiter, per-model circuit breaker, and OTel LLM metrics.
 
@@ -67,7 +66,8 @@ Any agent implementing a new feature or service **must** conform to every invari
 ### 3.1 Language & Runtime Boundaries
 
 - **Go:** Default for **all** platform and domain services — including `services/ai-gateway` (`google.golang.org/genai`, ADR 005) and `packages/aiclient` — as well as `core-api`, `billing-service`, `worker-service`, `chat-service`, `opportunities-service`, `assessment-service`, `content-service`, etc.
-- **Python (FastAPI):** Strictly reserved ONLY for a future module where Python's native ML/data ecosystem genuinely outperforms Go, consuming Go services via `buf`-generated Python gRPC stubs in `packages/proto/gen/python/`.
+- **Python:** Not currently used (`packages/proto/gen/python/` removed in `007A`); strictly reserved ONLY if a future ML/data module genuinely requires Python's ecosystem.
+- **Shared Pure-Stdlib Packages:** `packages/cms` (Sanity.io GROQ CDN client with TTL cache, singleflight coalescing, and stale-on-error fallback) is imported behind Hexagonal adapters across services.
 
 ### 3.2 Strict Hexagonal Architecture (Ports & Adapters)
 
@@ -137,9 +137,9 @@ Source of truth for existing behavior: `/Users/baremetals/Desktop/projects/disca
 | 1 | `identity` | `core-api` | Go | ✅ **Done** | Full 8-endpoint `/api/identity/auth/*` parity verified live |
 | 2 | `user` | `core-api` | Go | ✅ **Done (`005A`)** | `/api/users/me` GET/PATCH/DELETE (event-driven `user.deleted`), `/device-settings`, single-query `/details/completion-status` (+ `core-api.completion-events` consumer); cross-domain `/career-paths`, `/suitable-roles`, `/matched-opportunities` deferred to `007`/`008` via Envoy routing |
 | 3 | `user_profile` | `core-api` | Go | ✅ **Done (`005B`)** | All 13 `/api/profile/*` endpoints (master CRUD, CV versions, AI CV parse/rewrite via `packages/aiclient`, `core-api-ai-route` `45s` timeout, caller-scoped Firebase Storage IDOR check, `TierConfigChecker`) + `GET/PATCH /api/users/me/autofill-profile` |
-| 4 | `regulatory` | `core-api` | Go | ⬜ **Planned** | Terms/Privacy acceptance, legal versions, compliance audit |
-| 5 | `billing` | `billing-service` | Go | 🟡 **Partial** | `/api/subscription/status` done; migrate Stripe checkout/portal/invoices + async RevenueCat & Stripe webhooks via RabbitMQ |
-| 6 | `notification` | `worker-service` (+ `core-api` prefs) | Go | 🟡 **Partial** | Branded Brevo OTP/Welcome/Lifecycle emails live; migrate push/in-app notifications & notification preferences |
+| 4 | `regulatory` | `opportunities-service` | Go | ⬜ **Planned** | UK Home Office Licensed Visa Sponsor Register (`/api/regulatory` + gRPC `CheckUKSponsor`) |
+| 5 | `billing` | `billing-service` | Go | 🟡 **Partial (`006A` Done)** | All 6 JWT REST routes, Stripe Checkout/Portal/Invoices, `:50053` `CheckEntitlement` gRPC + live Sanity `tierConfig`/`Billing Plans` (`007A`) done; `006B` adds RevenueCat webhook + RabbitMQ consumers (`billing.webhooks.revenuecat`, `billing.user-deleted`, `billing.user-registered`) |
+| 6 | `notification` | `worker-service` (+ `core-api` prefs) | Go | ✅ **Done (`008`)** | Unified Messaging & Notifications: Brevo OTP/Welcome/Lifecycle emails + 4 JWT-protected `/api/notifications/*` Firestore REST routes + `notifications.in_app` RabbitMQ consumer (Sanity templates via `packages/cms`, confirm-verified `.retry` + `.dlq`, idempotent `welcome_user` on `auth.user.registered`) |
 | 7 | `assessment` | `assessment-service` | Go | ⬜ **Planned** | DISC / career assessments, scoring engine, results history |
 | 8 | `recommendation` | `assessment-service` (or `ai-service`) | Go / Python | ⬜ **Planned** | Career & opportunity recommendations derived from assessments + profile |
 | 9 | `opportunities` | `opportunities-service` | Go | ⬜ **Planned** | Job/opportunity catalog, search, filtering, feed |
@@ -149,8 +149,8 @@ Source of truth for existing behavior: `/Users/baremetals/Desktop/projects/disca
 | 12b | `ai` (Chat & Autofill) | `chat-service` | Go | ⬜ **Planned** | Decoupled product service owning `conversations`/`messages`, modes, SSE HTTP & tools — consumes `packages/aiclient` |
 | 13 | `videos` | `content-service` | Go | ⬜ **Planned** | Video catalog, playback metadata, feeds |
 | 14 | `resources` | `content-service` | Go | ⬜ **Planned** | Career guides, learning resources |
-| 15 | `cms` | `content-service` | Go | ⬜ **Planned** | Static/dynamic CMS content blocks |
-| 16 | `client_logs` | `core-api` (or `telemetry-service`) | Go | ⬜ **Planned** | Mobile/web client error ingestion (enforce 2 KB context cap) → structured stdout/OTel |
+| 15 | `cms` | `packages/cms` (+ `content-service`) | Go | 🟡 **Shared Package Done (`007A`)** | Pure-stdlib Sanity GROQ client (TTL cache, singleflight, stale fallback) wired into `core-api` & `billing-service`; public HTTP routes deferred to `content-service` |
+| 16 | `client_logs` | `telemetry-service` | Go | ✅ **Done (`007B`)** | Stateless Go service (`:8004`), `Exact` public `POST /api/client-logs` (`30/min`), 16 KiB body + 20-key/2 KB context cap, full-field secret & prod PII scrubbing, structured JSON stdout + low-cardinality OTel counter |
 | 17 | `admin` | `admin-service` | Go | ⬜ **Planned** | Internal admin endpoints behind strict Envoy admin claim policy |
 
 ---

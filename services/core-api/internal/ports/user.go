@@ -28,3 +28,7 @@ type UserRepository interface {
 type UserDeviceRepository interface {
 	UpsertDevice(ctx context.Context, userID int64, patch domain.DeviceSettingsPatch, actor string, nowUnix int64) (*domain.UserDevice, error)
 }
+
+type OnboardingPolicyProvider interface {
+	ResolveOnboardingPolicy(ctx context.Context, channel string) domain.OnboardingPolicy
+}

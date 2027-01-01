@@ -1,6 +1,6 @@
 CLUSTER_NAME := discareer-local
 
-.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing deploy-worker deploy-ai-gateway status test test-integration test-cover smoke lint scan cluster-down tf-fmt tf-validate
+.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing deploy-worker deploy-ai-gateway deploy-telemetry status test test-integration test-cover smoke lint scan cluster-down tf-fmt tf-validate
 
 cluster-up:
 	kind create cluster --config local/kind-config.yaml
@@ -59,6 +59,7 @@ deploy-worker:
 	docker build -f services/worker-service/Dockerfile -t discareer/worker-service:local .
 	kind load docker-image discareer/worker-service:local --name $(CLUSTER_NAME)
 	kubectl apply -k services/worker-service/deploy/overlays/local
+	kubectl apply -f platform/k8s/security/firebase-jwt-policy.yaml -f platform/k8s/security/rate-limit-policy.yaml -f platform/k8s/security/network-policies.yaml
 	kubectl rollout restart deployment/worker-service -n discareer
 	kubectl rollout status deployment/worker-service -n discareer
 
@@ -74,16 +75,26 @@ status:
 	kubectl get nodes -o wide
 	kubectl get pods -A
 
+deploy-telemetry:
+	docker build -f services/telemetry-service/Dockerfile -t discareer/telemetry-service:local .
+	kind load docker-image discareer/telemetry-service:local --name $(CLUSTER_NAME)
+	kubectl apply -k services/telemetry-service/deploy/overlays/local
+	kubectl apply -f platform/k8s/security/rate-limit-policy.yaml -f platform/k8s/security/network-policies.yaml
+	kubectl rollout restart deployment/telemetry-service -n discareer
+	kubectl rollout status deployment/telemetry-service -n discareer
+
 test:
 	cd packages/proto && buf lint
 	cd packages/events && go test -v -race -cover ./...
 	cd packages/observability && go test -v -race -cover ./...
 	cd packages/aiclient && go test -v -race -cover ./...
+	cd packages/cms && go test -v -race -cover ./...
 	cd packages/testkit && go test -v -race -cover ./...
 	cd services/core-api && go test -v -race -cover ./...
 	cd services/billing-service && go test -v -race -cover ./...
 	cd services/worker-service && go test -v -race -cover ./...
 	cd services/ai-gateway && go test -v -race -cover ./...
+	cd services/telemetry-service && go test -v -race -cover ./...
 
 test-integration:
 	cd packages/testkit && go test -tags=integration -v -race -timeout 5m ./...
@@ -93,7 +104,7 @@ test-integration:
 	cd services/ai-gateway && go test -tags=integration -v -race -timeout 5m ./...
 
 test-cover:
-	@for dir in packages/events packages/observability packages/aiclient packages/testkit services/core-api services/billing-service services/worker-service services/ai-gateway; do \
+	@for dir in packages/events packages/observability packages/aiclient packages/cms packages/testkit services/core-api services/billing-service services/worker-service services/ai-gateway services/telemetry-service; do \
 		echo "=== Coverage: $$dir ==="; \
 		(cd "$$dir" && go test -race -cover ./...); \
 	done
@@ -107,11 +118,13 @@ lint:
 	cd packages/events && go vet ./...
 	cd packages/observability && go vet ./...
 	cd packages/aiclient && go vet ./...
+	cd packages/cms && go vet ./...
 	cd packages/testkit && go vet ./... && go vet -tags=integration ./...
 	cd services/core-api && go vet ./... && go vet -tags=integration ./...
 	cd services/billing-service && go vet ./... && go vet -tags=integration ./...
 	cd services/worker-service && go vet ./... && go vet -tags=integration ./...
 	cd services/ai-gateway && go vet ./... && go vet -tags=integration ./...
+	cd services/telemetry-service && go vet ./...
 	kubeconform -strict -summary -ignore-missing-schemas \
 		platform/k8s/gateway/ \
 		platform/k8s/security/ \
@@ -121,6 +134,7 @@ lint:
 	kubectl kustomize services/billing-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 	kubectl kustomize services/worker-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 	kubectl kustomize services/ai-gateway/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+	kubectl kustomize services/telemetry-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 
 scan:
 	gitleaks detect --source . --redact --verbose
@@ -128,6 +142,7 @@ scan:
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/billing-service:local
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/worker-service:local
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/ai-gateway:local
+	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/telemetry-service:local
 
 cluster-down:
 	kind delete cluster --name $(CLUSTER_NAME)
@@ -143,7 +158,8 @@ tf-validate:
 		services/core-api/infra/terraform \
 		services/billing-service/infra/terraform \
 		services/worker-service/infra/terraform \
-		services/ai-gateway/infra/terraform; do \
+		services/ai-gateway/infra/terraform \
+		services/telemetry-service/infra/terraform; do \
 		echo "=== Validating $$dir ==="; \
 		(cd "$$dir" && terraform init -backend=false -input=false >/dev/null && terraform validate); \
 	done

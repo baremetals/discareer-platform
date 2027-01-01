@@ -6,27 +6,34 @@ images:
   - name: discareer/worker-service
     newTag: local
 patches:
-  - target:
+  - patch: |-
+      apiVersion: apps/v1
       kind: Deployment
-      name: worker-service
-    patch: |-
-      - op: add
-        path: /spec/template/spec/containers/0/imagePullPolicy
-        value: Never
-      - op: add
-        path: /spec/template/spec/containers/0/env
-        value:
-          - name: EVENT_BUS_PROVIDER
-            value: "rabbitmq"
-          - name: RABBITMQ_URL
-            value: "amqp://discareer:discareer@rabbitmq.messaging.svc.cluster.local:5672/"
-          - name: EMAIL_PROVIDER
-            value: "brevo"
-          - name: EMAIL_FROM_EMAIL
-            value: "noreply@dev.discareer.co.uk"
-          - name: EMAIL_FROM_NAME
-            value: "discareer-local"
-          - name: OTEL_EXPORTER_OTLP_ENDPOINT
-            value: "otel-lgtm.observability.svc.cluster.local:4317"
-          - name: OTEL_EXPORTER_OTLP_INSECURE
-            value: "true"
+      metadata:
+        name: worker-service
+        namespace: discareer
+      spec:
+        template:
+          spec:
+            containers:
+              - name: worker-service
+                imagePullPolicy: Never
+                env:
+                  - name: EVENT_BUS_PROVIDER
+                    value: "rabbitmq"
+                  - name: RABBITMQ_URL
+                    value: "amqp://discareer:discareer@rabbitmq.messaging.svc.cluster.local:5672/"
+                  - name: EMAIL_PROVIDER
+                    value: "brevo"
+                  - name: EMAIL_FROM_EMAIL
+                    value: "noreply@dev.discareer.co.uk"
+                  - name: EMAIL_FROM_NAME
+                    value: "discareer-local"
+                  - name: SANITY_PROJECT_ID
+                    value: "ypw4rxpz"
+                  - name: SANITY_DATASET
+                    value: "production"
+                  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                    value: "otel-lgtm.observability.svc.cluster.local:4317"
+                  - name: OTEL_EXPORTER_OTLP_INSECURE
+                    value: "true"

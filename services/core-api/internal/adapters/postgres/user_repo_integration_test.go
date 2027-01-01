@@ -271,14 +271,22 @@ func TestUserRepo_Integration_UpdateBilling(t *testing.T) {
 	t.Cleanup(repo.Close)
 
 	created, err := repo.Create(ctx, &domain.User{
-		Email:      "billing-int@discareer.co.uk",
-		FirstName:  "Ada",
-		LastName:   "Lovelace",
-		FirebaseID: "fb_billing_int",
-		Status:     domain.UserStatusActive,
+		Email:        "billing-int@discareer.co.uk",
+		FirstName:    "Ada",
+		LastName:     "Lovelace",
+		FirebaseID:   "fb_billing_int",
+		Status:       domain.UserStatusActive,
+		UserMetadata: domain.BuildOnboardingMetadata("studentCampaign", "grad_scheme"),
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
+	}
+	reloaded, err := repo.GetByID(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetByID after Create: %v", err)
+	}
+	if reloaded.UserMetadata["onboarding_channel"] != "student_campaign" || reloaded.UserMetadata["onboarding_intent"] != "grad_scheme" {
+		t.Fatalf("expected persisted user_metadata JSONB, got %+v", reloaded.UserMetadata)
 	}
 
 	updated, err := repo.UpdateBilling(ctx, created.ID, "past_due", "cus_int_123", "billing-service", 1768046400)
