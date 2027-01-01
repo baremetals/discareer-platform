@@ -71,6 +71,8 @@ This repository includes a repo-local 5-role `run_workflow` delivery pipeline at
 
 - Default modes (`plan_only`, `stage1`) **never** commit, push, or touch GitHub.
 - `mode="stage2"` and `mode="full"` (commit → feature branch off `dev` → Draft PR → multi-workflow Actions watch → Ready for Review, never auto-merge) MUST only be selected when the user explicitly requests committing, pushing, or opening a PR in that prompt.
+- Every run maintains a local gitignored shared **Run Ledger** (`artifacts/runs/<slug>-ledger.md` + atomic `<slug>-state.json`) updated after every turn so agents and humans share full memory and resumed runs continue from the exact next step (`resume=true` default, capped at max 2 consecutive auto-resumes with a zero-progress circuit breaker).
+- Never mix pipeline meta-code edits (`.agents/skills/pr-ci-loop/`) into an active service feature branch — pipeline improvements always land in their own dedicated branch/PR (Iron Rule #4).
 
 ---
 

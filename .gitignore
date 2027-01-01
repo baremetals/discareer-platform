@@ -16,6 +16,9 @@ platform/k8s/secrets/oci-cluster-secret-store.yaml
 .env.*
 !.env.example
 
+# Local multi-agent pipeline run ledgers & checkpoints (never committed to PRs)
+artifacts/runs/
+
 # Terraform
 **/.terraform/
 *.tfstate
@@ -25,48 +28,6 @@ platform/k8s/secrets/oci-cluster-secret-store.yaml
 !*.tfvars.example
 **/backend.hcl
 !**/backend.hcl.example
-override.tf
-override.tf.json
-*_override.tf
-*_override.tf.json
-crash.log
-crash.*.log
-
-# Go
-bin/
-*.exe
-*.test
-*.out
-coverage.*
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# OS & Editors
-.DS_Store
-.idea/
-*.swp
-*.swo
-
-
-# Environment files
-.env
-.env.*
-!.env.example
-
-# Terraform
-**/.terraform/
-*.tfstate
-*.tfstate.*
-*.tfvars
-*.tfvars.json
-!*.tfvars.example
 override.tf
 override.tf.json
 *_override.tf

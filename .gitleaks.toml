@@ -7,3 +7,7 @@ useDefault = true
 description = "Allow kubectl wait condition flag next to external-secrets deployment name"
 paths = ['''^Makefile$''']
 regexes = ['''--for=condition=Available''']
+
+[[allowlists]]
+description = "Allow local gitignored multi-agent pipeline run ledgers (doubly excluded from Git via .gitignore and FORBIDDEN_STAGING_PATTERNS; excerpts are also scrubbed in Python)"
+paths = ['''^artifacts/runs/''']
