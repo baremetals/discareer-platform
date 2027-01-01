@@ -144,12 +144,12 @@ Source of truth for existing behavior: `/Users/baremetals/Desktop/projects/disca
 | 8 | `recommendation` | `assessment-service` (or `ai-service`) | Go / Python | ⬜ **Planned** | Career & opportunity recommendations derived from assessments + profile |
 | 9 | `opportunities` | `opportunities-service` | Go | ⬜ **Planned** | Job/opportunity catalog, search, filtering, feed |
 | 10 | `job_application` | `opportunities-service` | Go | ⬜ **Planned** | Applications lifecycle, status tracking, async events |
-| 11 | `bookmark` | `opportunities-service` | Go | ⬜ **Planned** | Saved/bookmarked opportunities per user |
+| 11 | `bookmark` | `content-service` | Go | ✅ **Done (`009A`)** | All 7 `/api/bookmarks/*` routes (article/job_role/recommendation CRUD, check, enriched lists, Sanity flattening, dual `article_document_id` + `item_id` article matching) |
 | 12a | `ai` (Platform Engine) | `ai-gateway` + `packages/aiclient` | Go | ✅ **Done (`003A` + `003B`)** | Centralized Gemini Developer API gateway (`discareer.ai.v1`, `GenerateText`, `GenerateStructured`, bidi `StreamChat` w/ parallel `ToolCallBatch` + Hexagonal `ThoughtSignature`, durable RabbitMQ `ai.jobs`/`ai.jobs.retry`/`ai.jobs.dlq` w/ 2-phase Redis idempotency, OTel LLM metrics) |
 | 12b | `ai` (Chat & Autofill) | `chat-service` | Go | ⬜ **Planned** | Decoupled product service owning `conversations`/`messages`, modes, SSE HTTP & tools — consumes `packages/aiclient` |
 | 13 | `videos` | `content-service` | Go | ⬜ **Planned** | Video catalog, playback metadata, feeds |
-| 14 | `resources` | `content-service` | Go | ⬜ **Planned** | Career guides, learning resources |
-| 15 | `cms` | `packages/cms` (+ `content-service`) | Go | 🟡 **Shared Package Done (`007A`)** | Pure-stdlib Sanity GROQ client (TTL cache, singleflight, stale fallback) wired into `core-api` & `billing-service`; public HTTP routes deferred to `content-service` |
+| 14 | `resources` | `content-service` | Go | 🟡 **Partial (`009A` Done)** | Explore catalog (9 routes: industries, career-paths, interests, job-roles, Sanity articles w/ optional-JWT + tags w/ `meta.pagination`) live on `:8005` w/ hardcore per-IP Envoy rate limiting (`30/min/IP`); `009C` adds UK Salary Calculator, AI Financial Intelligence, Saved Salaries, Uploads & Feedback; `/public/cv/*` deprecated |
+| 15 | `cms` | `packages/cms` + `content-service` | Go | ✅ **Done (`007A` + `009A`)** | Pure-stdlib Sanity GROQ client wired into `core-api`, `billing-service`, `worker-service`, and `content-service` public `/articles` & `/tags` routes |
 | 16 | `client_logs` | `telemetry-service` | Go | ✅ **Done (`007B`)** | Stateless Go service (`:8004`), `Exact` public `POST /api/client-logs` (`30/min`), 16 KiB body + 20-key/2 KB context cap, full-field secret & prod PII scrubbing, structured JSON stdout + low-cardinality OTel counter |
 | 17 | `admin` | `admin-service` | Go | ⬜ **Planned** | Internal admin endpoints behind strict Envoy admin claim policy |
 

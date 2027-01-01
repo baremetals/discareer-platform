@@ -1,0 +1,24 @@
+{
+  "data": {
+    "data": [
+      {
+        "attributes": {
+          "slug": "uk-tech-cvs",
+          "title": "UK Tech CVs"
+        },
+        "id": "sanity-art-1",
+        "isBookmarked": true
+      }
+    ],
+    "meta": {
+      "pagination": {
+        "page": 1,
+        "pageCount": 2,
+        "pageSize": 1,
+        "total": 2
+      }
+    }
+  },
+  "message": "Success",
+  "statusCode": 200
+}
