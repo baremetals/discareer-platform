@@ -57,6 +57,11 @@ jobs:
             telemetry_service:
               - 'services/telemetry-service/**'
               - 'packages/observability/**'
+            content_service:
+              - 'services/content-service/**'
+              - 'packages/proto/**'
+              - 'packages/observability/**'
+              - 'packages/cms/**'
 
       - name: Build publish matrix
         id: matrix
@@ -81,6 +86,9 @@ jobs:
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.telemetry_service }}" = "true" ]; then
             SVCS=$(echo "$SVCS" | jq -c '. + ["telemetry-service"]')
+          fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.content_service }}" = "true" ]; then
+            SVCS=$(echo "$SVCS" | jq -c '. + ["content-service"]')
           fi
           echo "services=${SVCS}" >> "$GITHUB_OUTPUT"
           echo "has_services=$(echo "$SVCS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,41 @@
+{
+  "data": {
+    "items": [
+      {
+        "aliasTitles": [
+          "Backend Developer"
+        ],
+        "averageExperiencedSalary": "85000",
+        "averageStartingSalary": "45000",
+        "careerPath": {
+          "description": "Build scalable systems",
+          "id": 3,
+          "name": "Software Engineering"
+        },
+        "description": "Designs distributed services in Go",
+        "educationRequirements": [
+          "BSc Computer Science"
+        ],
+        "id": 11,
+        "isBookmarked": false,
+        "progressPaths": "Senior -> Staff",
+        "relatedCareers": [
+          "Platform Engineer"
+        ],
+        "skills": [
+          "Go",
+          "PostgreSQL"
+        ],
+        "title": "Go Backend Engineer"
+      }
+    ],
+    "meta": {
+      "limit": 10,
+      "page": 1,
+      "totalItems": 1,
+      "totalPages": 1
+    }
+  },
+  "message": "Job roles fetched successfully.",
+  "statusCode": 200
+}

@@ -1,0 +1,32 @@
+{
+  "data": {
+    "items": [
+      {
+        "articleDocumentId": null,
+        "content": {
+          "complexity": "high",
+          "description": "Designs distributed services in Go",
+          "title": "Go Backend Engineer"
+        },
+        "createdAt": 1735689600,
+        "details": {
+          "complexity": "high",
+          "description": "Designs distributed services in Go",
+          "title": "Go Backend Engineer"
+        },
+        "id": 1,
+        "itemId": 11,
+        "itemType": "job_role",
+        "userId": 10
+      }
+    ],
+    "meta": {
+      "limit": 50,
+      "page": 1,
+      "totalItems": 1,
+      "totalPages": 1
+    }
+  },
+  "message": "Success",
+  "statusCode": 200
+}

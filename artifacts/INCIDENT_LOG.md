@@ -131,3 +131,12 @@
 - **Root Cause:** Under RFC 6902 JSON Patch, `op: add` targeting an existing array path (`/spec/template/spec/containers/0/env`) replaces the entire array rather than merging by `name`.
 - **Fix Applied:** Converted `core-api` overlay `Deployment` patches to Strategic Merge Patches (which merge `env` entries cleanly by `name`) and moved dev-specific `FIREBASE_STORAGE_BUCKET` out of `base/` into overlays.
 - **Back-Propagated Guardrail:** Never use RFC 6902 JSON Patch `op: add` on `/spec/template/spec/containers/0/env` in Kustomize overlays — always use Strategic Merge Patches for `env` additions and verify rendered env vars with `kubectl kustomize <overlay> | grep <ENV_NAME>`.
+
+### INC-014 — `make scan` Missed Unstaged Working-Tree Gitleaks Findings (`curl-auth-header`) (2027-01-01)
+
+- **Feature / Area:** `Makefile` (`scan` target) & `scripts/smoke-local.sh`
+- **Blast Radius:** `MEDIUM`
+- **Symptom:** Post-build appraisal caught `gitleaks detect --source . --redact --no-git` flagging `-H "Authorization: Bearer invalid.jwt.token"` in unstaged `scripts/smoke-local.sh` (`RuleID: curl-auth-header`), which `make scan` had passed cleanly.
+- **Root Cause:** `gitleaks detect --source .` without `--no-git` scans committed Git history only and ignores unstaged/untracked working-tree files, letting issues slip past local `make scan` until `lefthook` or CI runs.
+- **Fix Applied:** Replaced the inline dummy Bearer literal in `scripts/smoke-local.sh` with a shell variable (`INVALID_JWT`) and added `gitleaks detect --source . --redact --no-git --verbose` alongside the git-history scan in `Makefile`'s `scan` target.
+- **Back-Propagated Guardrail:** `make scan` now always runs both Git-history AND `--no-git` working-tree Gitleaks scans so pre-commit / CI secret-rule violations are caught deterministically before appraisal or commit.

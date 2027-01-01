@@ -81,6 +81,12 @@ jobs:
               - 'services/telemetry-service/**'
               - 'packages/observability/**'
               - 'packages/testkit/**'
+            svc_content_service:
+              - 'services/content-service/**'
+              - 'packages/proto/**'
+              - 'packages/observability/**'
+              - 'packages/cms/**'
+              - 'packages/testkit/**'
 
       - name: Build dynamic test matrices
         id: matrix
@@ -133,6 +139,9 @@ jobs:
           fi
           if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_telemetry_service }}" = "true" ]; then
             SVCS=$(echo "$SVCS" | jq -c '. + ["telemetry-service"]')
+          fi
+          if [ "$RUN_ALL" = "true" ] || [ "${{ steps.filter.outputs.svc_content_service }}" = "true" ]; then
+            SVCS=$(echo "$SVCS" | jq -c '. + ["content-service"]')
           fi
           echo "services=${SVCS}" >> "$GITHUB_OUTPUT"
           echo "has_services=$(echo "$SVCS" | jq 'length > 0')" >> "$GITHUB_OUTPUT"

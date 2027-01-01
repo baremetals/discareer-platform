@@ -1,6 +1,6 @@
 CLUSTER_NAME := discareer-local
 
-.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing deploy-worker deploy-ai-gateway deploy-telemetry status test test-integration test-cover smoke lint scan cluster-down tf-fmt tf-validate
+.PHONY: cluster-up gateway-up secrets-up obs-up grafana mq-up rabbitmq deploy-core deploy-billing deploy-worker deploy-ai-gateway deploy-telemetry deploy-content status test test-integration test-cover smoke lint scan cluster-down tf-fmt tf-validate
 
 cluster-up:
 	kind create cluster --config local/kind-config.yaml
@@ -83,6 +83,14 @@ deploy-telemetry:
 	kubectl rollout restart deployment/telemetry-service -n discareer
 	kubectl rollout status deployment/telemetry-service -n discareer
 
+deploy-content:
+	docker build -f services/content-service/Dockerfile -t discareer/content-service:local .
+	kind load docker-image discareer/content-service:local --name $(CLUSTER_NAME)
+	kubectl apply -k services/content-service/deploy/overlays/local
+	kubectl apply -f platform/k8s/security/firebase-jwt-policy.yaml -f platform/k8s/security/rate-limit-policy.yaml -f platform/k8s/security/network-policies.yaml
+	kubectl rollout restart deployment/content-service -n discareer
+	kubectl rollout status deployment/content-service -n discareer
+
 test:
 	cd packages/proto && buf lint
 	cd packages/events && go test -v -race -cover ./...
@@ -95,6 +103,7 @@ test:
 	cd services/worker-service && go test -v -race -cover ./...
 	cd services/ai-gateway && go test -v -race -cover ./...
 	cd services/telemetry-service && go test -v -race -cover ./...
+	cd services/content-service && go test -v -race -cover ./...
 
 test-integration:
 	cd packages/testkit && go test -tags=integration -v -race -timeout 5m ./...
@@ -102,9 +111,10 @@ test-integration:
 	cd services/billing-service && go test -tags=integration -v -race -timeout 5m ./...
 	cd services/worker-service && go test -tags=integration -v -race -timeout 5m ./...
 	cd services/ai-gateway && go test -tags=integration -v -race -timeout 5m ./...
+	cd services/content-service && go test -tags=integration -v -race -timeout 5m ./...
 
 test-cover:
-	@for dir in packages/events packages/observability packages/aiclient packages/cms packages/testkit services/core-api services/billing-service services/worker-service services/ai-gateway services/telemetry-service; do \
+	@for dir in packages/events packages/observability packages/aiclient packages/cms packages/testkit services/core-api services/billing-service services/worker-service services/ai-gateway services/telemetry-service services/content-service; do \
 		echo "=== Coverage: $$dir ==="; \
 		(cd "$$dir" && go test -race -cover ./...); \
 	done
@@ -125,6 +135,7 @@ lint:
 	cd services/worker-service && go vet ./... && go vet -tags=integration ./...
 	cd services/ai-gateway && go vet ./... && go vet -tags=integration ./...
 	cd services/telemetry-service && go vet ./...
+	cd services/content-service && go vet ./... && go vet -tags=integration ./...
 	kubeconform -strict -summary -ignore-missing-schemas \
 		platform/k8s/gateway/ \
 		platform/k8s/security/ \
@@ -135,14 +146,17 @@ lint:
 	kubectl kustomize services/worker-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 	kubectl kustomize services/ai-gateway/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 	kubectl kustomize services/telemetry-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
+	kubectl kustomize services/content-service/deploy/overlays/local | kubeconform -strict -summary -ignore-missing-schemas
 
 scan:
 	gitleaks detect --source . --redact --verbose
+	gitleaks detect --source . --redact --no-git --verbose
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/core-api:local
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/billing-service:local
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/worker-service:local
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/ai-gateway:local
 	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/telemetry-service:local
+	trivy image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 discareer/content-service:local
 
 cluster-down:
 	kind delete cluster --name $(CLUSTER_NAME)
@@ -159,7 +173,8 @@ tf-validate:
 		services/billing-service/infra/terraform \
 		services/worker-service/infra/terraform \
 		services/ai-gateway/infra/terraform \
-		services/telemetry-service/infra/terraform; do \
+		services/telemetry-service/infra/terraform \
+		services/content-service/infra/terraform; do \
 		echo "=== Validating $$dir ==="; \
 		(cd "$$dir" && terraform init -backend=false -input=false >/dev/null && terraform validate); \
 	done

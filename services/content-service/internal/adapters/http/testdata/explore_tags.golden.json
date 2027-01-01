@@ -1,0 +1,22 @@
+{
+  "data": {
+    "data": [
+      {
+        "createdAt": "2026-01-01T00:00:00Z",
+        "description": "Career growth tips",
+        "documentId": "tag-doc-1",
+        "id": 1,
+        "name": "Career",
+        "publishedAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z"
+      }
+    ],
+    "meta": {
+      "pagination": {
+        "total": 1
+      }
+    }
+  },
+  "message": "Success",
+  "statusCode": 200
+}

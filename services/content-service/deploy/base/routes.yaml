@@ -1,0 +1,83 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: content-public-articles-route
+  namespace: discareer
+spec:
+  parentRefs:
+    - name: discareer-gateway
+      namespace: envoy-gateway-system
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /api/resources/explore/articles
+          method: GET
+      backendRefs:
+        - name: content-service
+          port: 8005
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: content-public-route
+  namespace: discareer
+spec:
+  parentRefs:
+    - name: discareer-gateway
+      namespace: envoy-gateway-system
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /api/resources/explore/industries
+          method: GET
+        - path:
+            type: PathPrefix
+            value: /api/resources/explore/industries/
+          method: GET
+        - path:
+            type: Exact
+            value: /api/resources/explore/career-paths
+          method: GET
+        - path:
+            type: PathPrefix
+            value: /api/resources/explore/career-paths/
+          method: GET
+        - path:
+            type: Exact
+            value: /api/resources/explore/interests
+          method: GET
+        - path:
+            type: Exact
+            value: /api/resources/explore/job-roles
+          method: GET
+        - path:
+            type: PathPrefix
+            value: /api/resources/explore/articles/
+          method: GET
+        - path:
+            type: Exact
+            value: /api/resources/explore/tags
+          method: GET
+      backendRefs:
+        - name: content-service
+          port: 8005
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: content-api-route
+  namespace: discareer
+spec:
+  parentRefs:
+    - name: discareer-gateway
+      namespace: envoy-gateway-system
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/bookmarks
+      backendRefs:
+        - name: content-service
+          port: 8005

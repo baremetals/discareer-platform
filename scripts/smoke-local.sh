@@ -110,4 +110,32 @@ if [ "$TELEMETRY_422" != "422" ]; then
 fi
 echo "telemetry-service smoke checks PASSED (202 accepted, 422 rejected >2KB context)."
 
+echo "=== 6. Checking content-service public routes, optional-JWT anti-spoofing, and /api/bookmarks auth ==="
+curl -fsS "$GATEWAY_URL/api/resources/explore/career-paths?page=1&limit=2" | jq '{statusCode, total: .data.total}'
+curl -fsS "$GATEWAY_URL/api/resources/explore/job-roles?page=1&limit=2" | jq '{statusCode, totalItems: .data.meta.totalItems}'
+curl -fsS "$GATEWAY_URL/api/resources/explore/tags?page=1&limit=2" | jq '{statusCode, total: .data.meta.pagination.total}'
+ART_ANON=$(curl -fsS "$GATEWAY_URL/api/resources/explore/articles?page=1&limit=1")
+echo "$ART_ANON" | jq '{statusCode, total: .data.meta.pagination.total, firstBookmarked: (.data.data[0].isBookmarked // false)}'
+ART_SPOOF=$(curl -fsS -H "X-User-Firebase-UID: spoofed-victim-uid" "$GATEWAY_URL/api/resources/explore/articles?page=1&limit=1")
+if echo "$ART_SPOOF" | jq -e '.data.data | any(.isBookmarked == true)' >/dev/null 2>&1; then
+  echo "ERROR: spoofed X-User-Firebase-UID without Bearer token leaked isBookmarked=true" >&2
+  exit 1
+fi
+INVALID_JWT="invalid.jwt.token"
+ART_BAD_JWT=$(curl -s -o /dev/null -w "%{http_code}" -H "X-User-Firebase-UID: spoofed" -H "Authorization: Bearer $INVALID_JWT" "$GATEWAY_URL/api/resources/explore/articles?page=1&limit=1")
+if [ "$ART_BAD_JWT" != "401" ]; then
+  echo "Expected HTTP 401 for invalid Bearer on /api/resources/explore/articles, got $ART_BAD_JWT" >&2
+  exit 1
+fi
+BM_401=$(curl -s -o /dev/null -w "%{http_code}" "$GATEWAY_URL/api/bookmarks/articles")
+if [ "$BM_401" != "401" ]; then
+  echo "Expected HTTP 401 without JWT on /api/bookmarks/articles, got $BM_401" >&2
+  exit 1
+fi
+if [ -n "${TOKEN:-}" ]; then
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/resources/explore/articles?page=1&limit=2" | jq '{statusCode, pagination: .data.meta.pagination}'
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/bookmarks/articles" | jq '{statusCode, totalItems: .data.meta.totalItems}'
+fi
+echo "content-service smoke checks PASSED."
+
 echo "All local kind smoke checks PASSED."

@@ -9,7 +9,7 @@ spec:
   policyTypes:
     - Ingress
 ---
-# 2. Allow ONLY Envoy Gateway pods to reach HTTP ports (8000, 8001, 8002, 8004)
+# 2. Allow ONLY Envoy Gateway pods to reach HTTP ports (8000, 8001, 8002, 8004, 8005)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -33,8 +33,10 @@ spec:
           port: 8002
         - protocol: TCP
           port: 8004
+        - protocol: TCP
+          port: 8005
 ---
-# 3. Allow ONLY billing-service pods to reach core-api gRPC (50051)
+# 3. Allow ONLY billing-service and content-service pods to reach core-api gRPC (50051)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -49,8 +51,12 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchLabels:
-              app: billing-service
+            matchExpressions:
+              - key: app
+                operator: In
+                values:
+                  - billing-service
+                  - content-service
       ports:
         - protocol: TCP
           port: 50051
