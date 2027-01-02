@@ -1,6 +1,6 @@
 # `discareer-platform` — Master Platform & Feature Parity Specification
 
-> **Canonical Path in Target Repo:** `~/Desktop/learn/discareer-platform/artifacts/00_PLATFORM_MASTER_SPEC.md`  
+> **Canonical Path in Target Repo:** `~/Desktop/projects/disca/discareer-platform/artifacts/00_PLATFORM_MASTER_SPEC.md`  
 > **Status:** Living Source of Truth (v1.0 — 2026-12-27)  
 > **Rule for Every AI Agent:** Read this document and `artifacts/INCIDENT_LOG.md` **before** planning, creating, or editing any file in `discareer-platform`. Do **not** deviate from the established patterns below without an approved ADR and mini-plan appraisal.
 
