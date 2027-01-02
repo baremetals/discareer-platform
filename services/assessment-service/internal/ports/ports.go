@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"time"
 
 	"discareer.co.uk/assessment-service/internal/domain"
 	"discareer.co.uk/events"
@@ -11,6 +12,10 @@ import (
 type AssessmentRepository interface {
 	CreateSession(ctx context.Context, session domain.AssessmentSession) error
 	GetLatestSessionByUserID(ctx context.Context, userID int64) (*domain.AssessmentSession, error)
+	GetSessionByID(ctx context.Context, sessionID string) (*domain.AssessmentSession, error)
+	CompleteSessionWithAI(ctx context.Context, sessionID, aiJobID string, results []domain.CareerMatchDualScore, updatedAt time.Time) (bool, error)
+	CompleteSessionFallback(ctx context.Context, sessionID, aiJobID string, updatedAt time.Time) (bool, error)
+	TransitionStaleEvaluating(ctx context.Context, sessionID string, staleBefore, updatedAt time.Time) (bool, error)
 	GetLatestLegacyResponses(ctx context.Context, userID int64) ([]domain.LegacyUserResponse, error)
 	GetLatestLegacyCareerScores(ctx context.Context, userID int64) (string, []domain.LegacyCareerPathScore, error)
 }
@@ -30,4 +35,9 @@ type UserDirectory interface {
 type EventPublisher interface {
 	PublishUserCompletionUpdated(ctx context.Context, evt events.UserCompletionUpdated) error
 	PublishInAppNotificationRequested(ctx context.Context, evt events.InAppNotificationRequested) error
+}
+
+// AIJobEnqueuer publishes async Score 2 AI enrichment jobs to ai-gateway.
+type AIJobEnqueuer interface {
+	EnqueueScore2Job(ctx context.Context, job domain.Score2JobInput) error
 }

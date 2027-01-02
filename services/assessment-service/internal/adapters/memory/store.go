@@ -2,7 +2,10 @@ package memory
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
+	"time"
 
 	"discareer.co.uk/assessment-service/internal/domain"
 	"discareer.co.uk/events"
@@ -18,10 +21,11 @@ type Repo struct {
 		rows      []domain.LegacyCareerPathScore
 	}
 
-	ErrCreate           error
-	ErrGetLatestSession error
-	ErrGetLegacyResps   error
-	ErrGetLegacyScores  error
+	ErrCreate, ErrGetLatestSession, ErrGetSessionByID          error
+	ErrCompleteWithAI, ErrCompleteFallback, ErrTransitionStale error
+	ErrGetLegacyResps, ErrGetLegacyScores                      error
+	ForceFallbackNotUpdated                                    bool
+	OnTransitionStale                                          func()
 }
 
 func NewRepo() *Repo {
@@ -41,7 +45,7 @@ func (r *Repo) CreateSession(_ context.Context, session domain.AssessmentSession
 	if r.ErrCreate != nil {
 		return r.ErrCreate
 	}
-	r.sessions[session.UserID] = append(r.sessions[session.UserID], session)
+	r.sessions[session.UserID] = append(r.sessions[session.UserID], cloneSession(session))
 	return nil
 }
 
@@ -61,8 +65,104 @@ func (r *Repo) GetLatestSessionByUserID(_ context.Context, userID int64) (*domai
 			latest = s
 		}
 	}
-	cp := latest
+	cp := cloneSession(latest)
 	return &cp, nil
+}
+
+func (r *Repo) GetSessionByID(_ context.Context, sessionID string) (*domain.AssessmentSession, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ErrGetSessionByID != nil {
+		return nil, r.ErrGetSessionByID
+	}
+	if s := r.findLocked(sessionID); s != nil {
+		cp := cloneSession(*s)
+		return &cp, nil
+	}
+	return nil, nil
+}
+
+func (r *Repo) CompleteSessionWithAI(_ context.Context, sessionID, aiJobID string, results []domain.CareerMatchDualScore, updatedAt time.Time) (bool, error) {
+	return r.updateSession(sessionID, aiJobID, true, results, updatedAt)
+}
+
+func (r *Repo) CompleteSessionFallback(_ context.Context, sessionID, aiJobID string, updatedAt time.Time) (bool, error) {
+	return r.updateSession(sessionID, aiJobID, false, nil, updatedAt)
+}
+
+func (r *Repo) updateSession(sessionID, aiJobID string, enriched bool, results []domain.CareerMatchDualScore, updatedAt time.Time) (bool, error) {
+	if strings.TrimSpace(aiJobID) == "" {
+		return false, fmt.Errorf("%w: ai_job_id is required", domain.ErrInvalidInput)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if enriched && r.ErrCompleteWithAI != nil {
+		return false, r.ErrCompleteWithAI
+	}
+	if !enriched && r.ErrCompleteFallback != nil {
+		return false, r.ErrCompleteFallback
+	}
+	if !enriched && r.ForceFallbackNotUpdated {
+		return false, nil
+	}
+	if s := r.findLocked(sessionID); s != nil && s.Status == domain.StatusEvaluating && s.AIJobID != "" && s.AIJobID == aiJobID {
+		s.Status, s.IsAIEnriched, s.UpdatedAt = domain.StatusCompleted, enriched, updatedAt.UTC()
+		if results != nil {
+			s.Results = cloneResults(results)
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+func (r *Repo) TransitionStaleEvaluating(_ context.Context, sessionID string, staleBefore, updatedAt time.Time) (bool, error) {
+	r.mu.Lock()
+	hook := r.OnTransitionStale
+	r.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ErrTransitionStale != nil {
+		return false, r.ErrTransitionStale
+	}
+	if s := r.findLocked(sessionID); s != nil && s.Status == domain.StatusEvaluating && !s.UpdatedAt.After(staleBefore) {
+		s.Status, s.IsAIEnriched, s.UpdatedAt = domain.StatusCompleted, false, updatedAt.UTC()
+		return true, nil
+	}
+	return false, nil
+}
+
+func (r *Repo) findLocked(sessionID string) *domain.AssessmentSession {
+	for _, list := range r.sessions {
+		for i := range list {
+			if list[i].SessionID == sessionID {
+				return &list[i]
+			}
+		}
+	}
+	return nil
+}
+
+func cloneSession(s domain.AssessmentSession) domain.AssessmentSession {
+	s.SelectedInterests = append([]string{}, s.SelectedInterests...)
+	s.SelectedCareerPaths = append([]string{}, s.SelectedCareerPaths...)
+	s.UserAnswers = append([]domain.UserAnswerRecord{}, s.UserAnswers...)
+	s.Results = cloneResults(s.Results)
+	return s
+}
+
+func cloneResults(in []domain.CareerMatchDualScore) []domain.CareerMatchDualScore {
+	out := make([]domain.CareerMatchDualScore, len(in))
+	for i, m := range in {
+		m.CoreCompetencies = append([]string{}, m.CoreCompetencies...)
+		m.InherentStrengths = append([]string{}, m.InherentStrengths...)
+		m.WorkStyleGaps = append([]string{}, m.WorkStyleGaps...)
+		m.BridgeRoadmap = append([]domain.BridgeRoadmapAction{}, m.BridgeRoadmap...)
+		out[i] = m
+	}
+	return out
 }
 
 func (r *Repo) SeedLegacyResponses(userID int64, resps []domain.LegacyUserResponse) {
@@ -238,4 +338,35 @@ func (p *EventPublisher) Snapshot() ([]events.UserCompletionUpdated, []events.In
 	n := make([]events.InAppNotificationRequested, len(p.NotificationEvents))
 	copy(n, p.NotificationEvents)
 	return c, n
+}
+
+// AIJobEnqueuer is a thread-safe in-memory fake implementing ports.AIJobEnqueuer.
+type AIJobEnqueuer struct {
+	mu         sync.Mutex
+	Jobs       []domain.Score2JobInput
+	LastCtxErr error
+	ErrEnqueue error
+}
+
+func NewAIJobEnqueuer() *AIJobEnqueuer {
+	return &AIJobEnqueuer{}
+}
+
+func (e *AIJobEnqueuer) EnqueueScore2Job(ctx context.Context, job domain.Score2JobInput) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.LastCtxErr = ctx.Err()
+	if e.ErrEnqueue != nil {
+		return e.ErrEnqueue
+	}
+	e.Jobs = append(e.Jobs, job)
+	return nil
+}
+
+func (e *AIJobEnqueuer) Snapshot() []domain.Score2JobInput {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := make([]domain.Score2JobInput, len(e.Jobs))
+	copy(out, e.Jobs)
+	return out
 }

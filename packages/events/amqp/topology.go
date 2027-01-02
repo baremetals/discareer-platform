@@ -29,6 +29,13 @@ const (
 	InAppRetryDelayTTLMs            = int32(5_000)     // 5 seconds — non-blocking delayed retry
 )
 
+const (
+	QueueAssessmentAIResults           = "assessment-service.ai-results"
+	QueueAssessmentAIResultsRetry      = "assessment-service.ai-results.retry"
+	QueueAssessmentAIResultsDLQ        = "assessment-service.ai-results.dlq"
+	AssessmentAIResultsRetryDelayTTLMs = int32(5_000) // 5 seconds — non-blocking delayed retry
+)
+
 // DeclareTopology idempotently creates exchanges, queues, bindings, and DLQs.
 func DeclareTopology(ch *amqp.Channel) error {
 	if err := ch.ExchangeDeclare(ExchangeName, "topic", true, false, false, false, nil); err != nil {
@@ -149,6 +156,29 @@ func DeclareTopology(ch *amqp.Channel) error {
 	}
 	if _, err := ch.QueueDeclare(QueueNotificationsInAppRetry, true, false, false, false, inAppRetryArgs); err != nil {
 		return fmt.Errorf("declare in_app retry queue: %w", err)
+	}
+
+	// 6. assessment-service async AI results queue (+ 5s default-exchange delayed retry + DLQ)
+	if _, err := ch.QueueDeclare(QueueAssessmentAIResultsDLQ, true, false, false, false, nil); err != nil {
+		return fmt.Errorf("declare assessment ai results dlq: %w", err)
+	}
+	if err := ch.QueueBind(QueueAssessmentAIResultsDLQ, QueueAssessmentAIResultsDLQ, DLXName, false, nil); err != nil {
+		return fmt.Errorf("bind assessment ai results dlq: %w", err)
+	}
+	if _, err := ch.QueueDeclare(QueueAssessmentAIResults, true, false, false, false, amqp.Table{
+		"x-dead-letter-exchange": DLXName, "x-dead-letter-routing-key": QueueAssessmentAIResultsDLQ,
+	}); err != nil {
+		return fmt.Errorf("declare assessment ai results queue: %w", err)
+	}
+	for _, key := range []string{events.AIJobCompletedRoutingKey("assessment-service"), events.AIJobFailedRoutingKey("assessment-service")} {
+		if err := ch.QueueBind(QueueAssessmentAIResults, key, ExchangeName, false, nil); err != nil {
+			return fmt.Errorf("bind assessment ai results queue (%s): %w", key, err)
+		}
+	}
+	if _, err := ch.QueueDeclare(QueueAssessmentAIResultsRetry, true, false, false, false, amqp.Table{
+		"x-message-ttl": AssessmentAIResultsRetryDelayTTLMs, "x-dead-letter-exchange": "", "x-dead-letter-routing-key": QueueAssessmentAIResults,
+	}); err != nil {
+		return fmt.Errorf("declare assessment ai results retry queue: %w", err)
 	}
 
 	return nil

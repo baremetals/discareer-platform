@@ -22,6 +22,15 @@ const (
 	MaxAnswerTextRunes    = 500
 	MaxSelectionItems     = 50
 	MaxSelectionItemRunes = 128
+
+	CallerServiceName      = "assessment-service"
+	TaskScore2Enrichment   = "score2_enrichment"
+	StaleEvaluatingTimeout = 90 * time.Second
+	MaxAIOutputBytes       = 64 * 1024
+	MaxAIItemRunes         = 500
+	MaxAIRationaleRunes    = 1000
+	MaxPromptFieldRunes    = 500
+	MaxAIRoles             = 5
 )
 
 var (
@@ -29,6 +38,8 @@ var (
 	ErrUserNotFound        = errors.New("user not found")
 	ErrUpstreamUnavailable = errors.New("upstream service unavailable")
 	ErrDBFailure           = errors.New("database failure")
+	ErrInvalidAIOutput     = errors.New("invalid ai output")
+	ErrPermanentFailure    = errors.New("permanent failure")
 )
 
 // TraitAxes lists the 6 polarizing psychometric axes used for Work-Style Fit scoring.
@@ -150,6 +161,7 @@ type AssessmentSession struct {
 	FirebaseID          string
 	Status              string
 	IsAIEnriched        bool
+	AIJobID             string
 	SelectedInterests   []string
 	SelectedCareerPaths []string
 	UserAnswers         []UserAnswerRecord
@@ -242,3 +254,23 @@ type UserRef struct {
 	FirstName  string
 	LastName   string
 }
+
+// Score 2 AI enrichment domain types.
+type (
+	AIEnrichmentEvaluation struct {
+		CareerPathSlug, AdvisorRationale string
+		TransitionReadinessScore         float64
+		InherentStrengths, WorkStyleGaps []string
+		BridgeRoadmap                    []BridgeRoadmapAction
+	}
+	Score2JobInput struct {
+		JobID, CorrelationID, UserID, SystemInstruction, UserPrompt, JSONSchema string
+	}
+	AIJobResult struct {
+		JobID, CallerService, TaskName, CorrelationID, Output string
+	}
+	AIJobFailure struct {
+		JobID, CallerService, TaskName, CorrelationID, ErrorCode, ErrorMessage string
+		Retryable                                                              bool
+	}
+)

@@ -18,13 +18,16 @@ const postCommitPublishTimeout = 2 * time.Second
 // AssessmentService orchestrates career assessment reads, deterministic dual-score evaluation,
 // persistence, legacy fallbacks, and post-commit async event publishing.
 type AssessmentService struct {
-	repo    ports.AssessmentRepository
-	content ports.AssessmentContentProvider
-	users   ports.UserDirectory
-	events  ports.EventPublisher
-	nowFn   func() time.Time
-	newIDFn func() string
-	logger  *slog.Logger
+	repo             ports.AssessmentRepository
+	content          ports.AssessmentContentProvider
+	users            ports.UserDirectory
+	events           ports.EventPublisher
+	aiEnqueuer       ports.AIJobEnqueuer
+	aiEnabled        bool
+	staleEvalTimeout time.Duration
+	nowFn            func() time.Time
+	newIDFn          func() string
+	logger           *slog.Logger
 }
 
 // NewAssessmentService wires all outbound ports into the assessment application service.
@@ -35,14 +38,30 @@ func NewAssessmentService(
 	eventPub ports.EventPublisher,
 ) *AssessmentService {
 	return &AssessmentService{
-		repo:    repo,
-		content: content,
-		users:   users,
-		events:  eventPub,
-		nowFn:   func() time.Time { return time.Now().UTC() },
-		newIDFn: newUUIDv4,
-		logger:  slog.Default(),
+		repo:             repo,
+		content:          content,
+		users:            users,
+		events:           eventPub,
+		staleEvalTimeout: domain.StaleEvaluatingTimeout,
+		nowFn:            func() time.Time { return time.Now().UTC() },
+		newIDFn:          newUUIDv4,
+		logger:           slog.Default(),
 	}
+}
+
+// WithAIEnrichment configures async Gemini Score 2 enrichment via ai-gateway.
+func (s *AssessmentService) WithAIEnrichment(enabled bool, enqueuer ports.AIJobEnqueuer) *AssessmentService {
+	s.aiEnabled = enabled
+	s.aiEnqueuer = enqueuer
+	return s
+}
+
+// WithStaleEvaluatingTimeout overrides the stale-evaluating auto-transition threshold.
+func (s *AssessmentService) WithStaleEvaluatingTimeout(d time.Duration) *AssessmentService {
+	if d > 0 {
+		s.staleEvalTimeout = d
+	}
+	return s
 }
 
 // WithClock overrides the clock (for deterministic tests).
@@ -154,12 +173,22 @@ func (s *AssessmentService) SubmitAssessment(
 		effectiveFirebaseID = strings.TrimSpace(firebaseID)
 	}
 
+	expectedSlugs := domain.TopExpectedSlugs(results)
+	shouldEnqueueAI := s.aiEnabled && s.aiEnqueuer != nil && len(results) > 0 && len(expectedSlugs) > 0
+	status := domain.StatusCompleted
+	aiJobID := ""
+	if shouldEnqueueAI {
+		status = domain.StatusEvaluating
+		aiJobID = domain.NewAIJobID()
+	}
+
 	session := domain.AssessmentSession{
 		SessionID:           sessionID,
 		UserID:              user.ID,
 		FirebaseID:          effectiveFirebaseID,
-		Status:              domain.StatusCompleted,
+		Status:              status,
 		IsAIEnriched:        false,
+		AIJobID:             aiJobID,
 		SelectedInterests:   selectedInterests,
 		SelectedCareerPaths: selectedCareerPaths,
 		UserAnswers:         normalizedAnswers,
@@ -172,36 +201,52 @@ func (s *AssessmentService) SubmitAssessment(
 		return nil, fmt.Errorf("%w: %v", domain.ErrDBFailure, err)
 	}
 
-	// Best-effort post-commit async events using detached context (Appraisal #11).
-	if s.events != nil {
-		pubCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postCommitPublishTimeout)
-		defer cancel()
+	// Single shared 2s post-commit budget across all RabbitMQ publishes (MEDIUM-02).
+	pubCtx, pubCancel := context.WithTimeout(context.WithoutCancel(ctx), postCommitPublishTimeout)
+	defer pubCancel()
 
+	brokerDown := false
+	if s.events != nil {
 		if err := s.events.PublishUserCompletionUpdated(pubCtx, events.UserCompletionUpdated{
 			UserID:    user.ID,
 			Flag:      domain.CompletionFlagAssessment,
 			Completed: true,
 		}); err != nil {
+			brokerDown = true
 			s.logger.Warn("failed to publish user.completion.updated after assessment commit",
 				"sessionId", sessionID, "userId", user.ID, "err", err)
 		}
+	}
 
-		firstName := strings.TrimSpace(user.FirstName)
-		if firstName == "" {
-			firstName = "User"
+	if !shouldEnqueueAI {
+		s.publishAssessmentCompleted(pubCtx, sessionID, effectiveFirebaseID, user.FirstName)
+		return &session, nil
+	}
+
+	var enqueueErr error
+	if !brokerDown {
+		sysInstr, userPrompt, jsonSchema := domain.BuildScore2PromptAndSchema(session, questions)
+		enqueueErr = s.aiEnqueuer.EnqueueScore2Job(pubCtx, domain.Score2JobInput{
+			JobID: aiJobID, CorrelationID: sessionID, UserID: effectiveFirebaseID,
+			SystemInstruction: sysInstr, UserPrompt: userPrompt, JSONSchema: jsonSchema,
+		})
+		if enqueueErr != nil {
+			s.logger.Warn("failed to enqueue ai score 2 job", "sessionId", sessionID, "aiJobId", aiJobID, "err", enqueueErr)
 		}
-		if err := s.events.PublishInAppNotificationRequested(pubCtx, events.InAppNotificationRequested{
-			TemplateKey:         domain.TemplateAssessmentCompleted,
-			RecipientFirebaseID: effectiveFirebaseID,
-			Variables: map[string]string{
-				"first_name": firstName,
-			},
-			RelatedItemID:   sessionID,
-			RelatedItemType: "assessment",
-			IdempotencyKey:  domain.TemplateAssessmentCompleted + ":" + sessionID,
-		}); err != nil {
-			s.logger.Warn("failed to publish notifications.in_app.requested after assessment commit",
-				"sessionId", sessionID, "firebaseId", effectiveFirebaseID, "err", err)
+	}
+	if brokerDown || enqueueErr != nil {
+		// Fresh detached 2s DB context so an expired broker pubCtx never breaks Postgres fallback (NIT-01).
+		dbCtx, dbCancel := context.WithTimeout(context.WithoutCancel(ctx), postCommitPublishTimeout)
+		defer dbCancel()
+		fbNow := s.nowFn().UTC()
+		updated, fbErr := s.repo.CompleteSessionFallback(dbCtx, sessionID, aiJobID, fbNow)
+		if fbErr != nil || !updated {
+			s.logger.Warn("evaluating session fallback skipped or failed", "sessionId", sessionID, "updated", updated, "err", fbErr)
+		} else {
+			session.Status, session.UpdatedAt = domain.StatusCompleted, fbNow
+			if !brokerDown {
+				s.publishAssessmentCompleted(pubCtx, sessionID, effectiveFirebaseID, user.FirstName)
+			}
 		}
 	}
 
@@ -222,6 +267,9 @@ func (s *AssessmentService) GetLatestAssessment(ctx context.Context, firebaseID 
 	session, err := s.repo.GetLatestSessionByUserID(ctx, user.ID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", domain.ErrDBFailure, err)
+	}
+	if session != nil {
+		session = s.reconcileStaleEvaluating(ctx, session, user.FirstName)
 	}
 	if session != nil {
 		ensureSessionNonNilSlices(session)
@@ -258,6 +306,9 @@ func (s *AssessmentService) GetUserCareerPaths(ctx context.Context, firebaseID s
 		return nil, fmt.Errorf("%w: %v", domain.ErrDBFailure, err)
 	}
 	if session != nil {
+		session = s.reconcileStaleEvaluating(ctx, session, user.FirstName)
+	}
+	if session != nil {
 		ensureSessionNonNilSlices(session)
 		return &domain.UserCareerPathsView{
 			Session:          session,
@@ -281,6 +332,143 @@ func (s *AssessmentService) GetUserCareerPaths(ctx context.Context, firebaseID s
 	}
 
 	return &domain.UserCareerPathsView{}, nil
+}
+
+// HandleAIJobCompleted validates and merges Score 2 AI enrichment into an evaluating session.
+func (s *AssessmentService) HandleAIJobCompleted(ctx context.Context, res domain.AIJobResult) error {
+	session, jobID, sessionID, err := s.loadEvaluatingSession(ctx, res.CallerService, res.TaskName, res.JobID, res.CorrelationID)
+	if err != nil || session == nil {
+		return err
+	}
+
+	slugs := domain.TopExpectedSlugs(session.Results)
+	expected := make(map[string]struct{}, len(slugs))
+	for _, sl := range slugs {
+		expected[sl] = struct{}{}
+	}
+
+	evals, valErr := domain.ValidateAndParseScore2Output(res.Output, expected)
+	if valErr != nil {
+		s.logger.Warn("invalid ai score 2 output; falling back to heuristic readiness",
+			"sessionId", sessionID, "aiJobId", jobID, "err", valErr)
+		return s.completeWithFallback(ctx, session, jobID)
+	}
+
+	merged := domain.MergeAIEnrichment(session.Results, evals)
+	updated, err := s.repo.CompleteSessionWithAI(ctx, sessionID, jobID, merged, s.nowFn().UTC())
+	if err != nil {
+		return fmt.Errorf("%w: %v", domain.ErrDBFailure, err)
+	}
+	if updated {
+		s.emitAsyncAssessmentCompleted(ctx, sessionID, session.FirebaseID)
+	}
+	return nil
+}
+
+// HandleAIJobFailed transitions an evaluating session to completed with heuristic fallback scores.
+func (s *AssessmentService) HandleAIJobFailed(ctx context.Context, fail domain.AIJobFailure) error {
+	session, jobID, _, err := s.loadEvaluatingSession(ctx, fail.CallerService, fail.TaskName, fail.JobID, fail.CorrelationID)
+	if err != nil || session == nil {
+		return err
+	}
+	return s.completeWithFallback(ctx, session, jobID)
+}
+
+func (s *AssessmentService) loadEvaluatingSession(ctx context.Context, caller, task, rawJobID, rawCorrID string) (*domain.AssessmentSession, string, string, error) {
+	jobID := strings.TrimSpace(rawJobID)
+	sessionID := strings.TrimSpace(rawCorrID)
+	if strings.TrimSpace(caller) != domain.CallerServiceName ||
+		strings.TrimSpace(task) != domain.TaskScore2Enrichment ||
+		jobID == "" || sessionID == "" {
+		return nil, "", "", fmt.Errorf("%w: invalid ai event metadata", domain.ErrPermanentFailure)
+	}
+	session, err := s.repo.GetSessionByID(ctx, sessionID)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", domain.ErrDBFailure, err)
+	}
+	if session == nil || session.Status != domain.StatusEvaluating || session.AIJobID == "" || session.AIJobID != jobID {
+		return nil, "", "", nil
+	}
+	return session, jobID, sessionID, nil
+}
+
+func (s *AssessmentService) completeWithFallback(ctx context.Context, session *domain.AssessmentSession, jobID string) error {
+	updated, err := s.repo.CompleteSessionFallback(ctx, session.SessionID, jobID, s.nowFn().UTC())
+	if err != nil {
+		return fmt.Errorf("%w: %v", domain.ErrDBFailure, err)
+	}
+	if updated {
+		s.emitAsyncAssessmentCompleted(ctx, session.SessionID, session.FirebaseID)
+	}
+	return nil
+}
+
+func (s *AssessmentService) reconcileStaleEvaluating(ctx context.Context, session *domain.AssessmentSession, firstName string) *domain.AssessmentSession {
+	if session == nil || session.Status != domain.StatusEvaluating {
+		return session
+	}
+	now := s.nowFn().UTC()
+	staleBefore := now.Add(-s.staleEvalTimeout)
+	if session.UpdatedAt.After(staleBefore) {
+		return session
+	}
+
+	updated, err := s.repo.TransitionStaleEvaluating(ctx, session.SessionID, staleBefore, now)
+	if err != nil {
+		s.logger.Warn("failed to transition stale evaluating session", "sessionId", session.SessionID, "err", err)
+		return session
+	}
+	if updated {
+		session.Status = domain.StatusCompleted
+		session.IsAIEnriched = false
+		session.UpdatedAt = now
+		pubCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postCommitPublishTimeout)
+		defer cancel()
+		s.publishAssessmentCompleted(pubCtx, session.SessionID, session.FirebaseID, firstName)
+		return session
+	}
+
+	fresh, getErr := s.repo.GetSessionByID(ctx, session.SessionID)
+	if getErr != nil {
+		s.logger.Warn("failed to re-read session after stale transition race", "sessionId", session.SessionID, "err", getErr)
+		return session
+	}
+	return fresh
+}
+
+func (s *AssessmentService) emitAsyncAssessmentCompleted(ctx context.Context, sessionID, firebaseID string) {
+	pubCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), postCommitPublishTimeout)
+	defer cancel()
+	firstName := "User"
+	if s.users != nil && strings.TrimSpace(firebaseID) != "" {
+		if user, err := s.users.GetUserByFirebaseID(pubCtx, firebaseID); err == nil && user != nil {
+			if trimmed := strings.TrimSpace(user.FirstName); trimmed != "" {
+				firstName = trimmed
+			}
+		}
+	}
+	s.publishAssessmentCompleted(pubCtx, sessionID, firebaseID, firstName)
+}
+
+func (s *AssessmentService) publishAssessmentCompleted(ctx context.Context, sessionID, firebaseID, firstName string) {
+	if s.events == nil {
+		return
+	}
+	name := strings.TrimSpace(firstName)
+	if name == "" {
+		name = "User"
+	}
+	if err := s.events.PublishInAppNotificationRequested(ctx, events.InAppNotificationRequested{
+		TemplateKey:         domain.TemplateAssessmentCompleted,
+		RecipientFirebaseID: firebaseID,
+		Variables:           map[string]string{"first_name": name},
+		RelatedItemID:       sessionID,
+		RelatedItemType:     "assessment",
+		IdempotencyKey:      domain.TemplateAssessmentCompleted + ":" + sessionID,
+	}); err != nil {
+		s.logger.Warn("failed to publish notifications.in_app.requested",
+			"sessionId", sessionID, "firebaseId", firebaseID, "err", err)
+	}
 }
 
 func ensureSessionNonNilSlices(s *domain.AssessmentSession) {
