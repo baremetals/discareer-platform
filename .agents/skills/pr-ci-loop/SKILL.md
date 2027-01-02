@@ -38,10 +38,14 @@ This workspace-local skill (Antigravity Priority #1 discovery) orchestrates a
    pass, read-only on tracked files):** Runs a **Two-Tier Fast-Fail Gate**
    BEFORE `pro` Dual Sign-Off so broken compiles/lints/tests/leaks bounce
    straight back to Executor at zero `pro` token cost:
-   - **Tier A (Fast Targeted):** `gofmt`, `./scripts/check-hexagonal.sh`,
+   + **Tier A (Fast Targeted):** `gofmt`, `./scripts/check-hexagonal.sh`,
      targeted `go vet` + `go test -race -cover`, and `gitleaks --no-git`.
-   - **Tier B (Full Repo Confirmation):** `make lint`, `make test`, targeted
-     Tier 2 `//go:build integration` tests, `go version -m` 0-byte `testkit`
+   + **Tier B (Full Repo Confirmation):** `make lint`, `make test`, targeted
+     Tier 2 `//go:build integration` tests (runs sandboxed first; if blocked
+     strictly by `/var/run/docker.sock` with zero code errors, verifies
+     `go vet -tags=integration ./...` + `go test -tags=integration -run '^$' ./...`
+     and marks `DEFERRED_TO_CI` since GitHub Actions `CI` runs full live
+     Testcontainers on every Draft PR), `go version -m` 0-byte `testkit`
      check, `kubectl kustomize` (`local` + `cloud-lab`), `terraform validate`,
      full `gitleaks` (git + `--no-git`), and optional `kind` + Trivy smoke.
 5. **GitHub PR & CI Watcher Agent (`flash`, stateful, lazy — `stage2`/`full` only):**
@@ -53,10 +57,10 @@ This workspace-local skill (Antigravity Priority #1 discovery) orchestrates a
    accurate title + file-by-file breakdown, and watches ALL workflows correlated
    to the exact `HEAD` commit SHA (`ci.yml`, `security.yml`, `terraform.yml`,
    15–60s registration wait, 20m ceiling):
-   - **All workflows green** → syncs PR body → `gh pr ready` (**NEVER auto-merges**).
-   - **Transient infra flake** (e.g., OCI OIDC / runner timeout in `terraform.yml`)
+   + **All workflows green** → syncs PR body → `gh pr ready` (**NEVER auto-merges**).
+   + **Transient infra flake** (e.g., OCI OIDC / runner timeout in `terraform.yml`)
      → at most 1 `gh run rerun --failed`, or leaves Draft + stops cleanly.
-   - **Real CI failure** → compiles failure report against plan + workflow YAML
+   + **Real CI failure** → compiles failure report against plan + workflow YAML
      and loops back through Planner ↔ Appraiser → Executor → Fresh Verifier →
      Dual Sign-Off → Push & Re-watch (up to `max_ci_attempts`).
 
@@ -68,22 +72,22 @@ Every run automatically maintains two local, **gitignored** files under
 `artifacts/runs/` (also excluded via `FORBIDDEN_STAGING_PATTERNS` and
 allowlisted in `.gitleaks.toml` with Python secret scrubbing):
 
-- **`artifacts/runs/<slug>-ledger.md`:** Human-readable chronological audit log
++ **`artifacts/runs/<slug>-ledger.md`:** Human-readable chronological audit log
   rewritten atomically after **every single agent turn**. Shows `This Run Tokens`,
   `Cumulative Tokens (All Runs)`, `Last Completed Step`, active open issues, and
   every agent's role, attempt, model, `conversation_id`, what was done, mistakes
   recorded, and handoff instructions for the next agent.
-- **`artifacts/runs/<slug>-state.json`:** Atomic machine-readable checkpoint
++ **`artifacts/runs/<slug>-state.json`:** Atomic machine-readable checkpoint
   (`tmp` + `os.replace`) storing compact metadata, a finite 23-state
   `last_completed_step` enum, and `prior_runs_tokens` for exact mid-loop resume.
-- **Collision-Proof Slug:** Derived as `run_slug` → `<plan_stem>--<branch_leaf>`
++ **Collision-Proof Slug:** Derived as `run_slug` → `<plan_stem>--<branch_leaf>`
   (isolating `011A` vs. `011B` cleanly) → `slugify(branch_name)` → `slugify(task)`
   (never bare `target_service`). Resuming verifies `branch_name`, `plan_path`,
   and `task_hash` match before continuing.
-- **Agent-to-Agent Handoff:** Every agent prompt receives the read-only ledger
++ **Agent-to-Agent Handoff:** Every agent prompt receives the read-only ledger
   path plus a scrubbed `<= 4,000`-char (`<= 800` chars/entry) digest of the last
   4 turns and open issues.
-- **`skip_planning=true` Precedence:** Always honors the user's explicit
++ **`skip_planning=true` Precedence:** Always honors the user's explicit
   override to skip Plan ↔ Appraise while preserving ledger history and
   cumulative tokens when `resume=true`.
 
@@ -96,11 +100,11 @@ allowlisted in `.gitleaks.toml` with Python secret scrubbing):
    Dual Sign-Off, and (in `stage2`/`full`) CI Fix Cycles without pausing to ask
    the user on internal rejections, test failures, or recoverable glitches.
 2. **Bounded Auto-Resume & Zero-Progress Circuit Breaker:**
-   - If a `run_workflow` call stops with `budget_exceeded` or a transient
+   + If a `run_workflow` call stops with `budget_exceeded` or a transient
      runtime interruption *after advancing `last_completed_step`*, the parent
      agent may automatically resume from checkpoint (`resume=true`) **at most 2
      consecutive times** per user request without asking the user.
-   - If **two consecutive runs** stop at the **exact same `last_completed_step`**
+   + If **two consecutive runs** stop at the **exact same `last_completed_step`**
      with zero forward progress (or exhaust retry limits), the parent agent MUST
      halt immediately and report `artifacts/runs/<slug>-ledger.md` + the exact
      blocker.
@@ -110,9 +114,9 @@ allowlisted in `.gitleaks.toml` with Python secret scrubbing):
    mix pipeline fixes into the service branch — stop cleanly so pipeline fixes
    land in their own dedicated branch/PR.
 4. **Mode-Selection Safety Boundary:**
-   - Default to `mode="stage1"` (or `mode="plan_only"`). Neither mode ever
+   + Default to `mode="stage1"` (or `mode="plan_only"`). Neither mode ever
      commits, pushes, or touches GitHub.
-   - **STRICTLY FORBIDDEN:** The parent agent MUST **NEVER** select
+   + **STRICTLY FORBIDDEN:** The parent agent MUST **NEVER** select
      `mode="stage2"` or `mode="full"` unless the user **explicitly asked** to
      commit, push, or open a PR in that request.
 5. **Never Auto-Merge:** Even in `stage2`/`full`, the pipeline always stops at
@@ -133,7 +137,8 @@ immediately denied), ensure the following are ready before unattended runs:
    `go`, `make`, `gitleaks`, `kubectl`, `kubeconform`, `terraform`, `git`,
    `/Users/baremetals/.gemini/config/plugins/github/skills/github/scripts/gh`,
    and (when `run_kind_smoke=true`) `docker`, `kind`, `trivy`, `./scripts/smoke-local.sh`.
-3. **Always set `Cwd`** to `/Users/baremetals/Desktop/learn/discareer-platform`.
+3. **Always set `Cwd`** to `/Users/baremetals/Desktop/projects/disca/discareer-platform`.
+4. **Socket-Free Unit Tests:** Planner & Executor standardize on `httptest.NewRecorder` + custom `http.RoundTripper` (never binding `127.0.0.1` via `httptest.NewServer`) for HTTP/CMS unit tests so Tier 1 passes sandboxed on Turn 1.
 
 ---
 
@@ -143,15 +148,16 @@ immediately denied), ensure the following are ready before unattended runs:
 
 ```json
 {
-  "ScriptPath": "/Users/baremetals/Desktop/learn/discareer-platform/.agents/skills/pr-ci-loop/scripts/discareer_pipeline.py",
-  "Cwd": "/Users/baremetals/Desktop/learn/discareer-platform",
-  "Description": "Run autonomous Plan -> Appraise -> Execute -> Verify -> Draft PR -> CI loop for assessment-service",
+  "ScriptPath": "/Users/baremetals/Desktop/projects/disca/discareer-platform/.agents/skills/pr-ci-loop/scripts/discareer_pipeline.py",
+  "Cwd": "/Users/baremetals/Desktop/projects/disca/discareer-platform",
+  "Description": "Run autonomous Plan -> Appraise -> Execute -> Verify -> Draft PR -> CI loop",
   "Args": {
-    "task": "Build services/assessment-service PR 011A with full legacy parity",
+    "task": "Build PR 011B async AI enrichment for services/assessment-service",
     "mode": "full",
-    "plan_path": "artifacts/plans/011-assessment-service.md",
+    "pr_scope": "feature",
+    "plan_path": "artifacts/plans/011B-assessment-ai-enrichment.md",
     "base_branch": "dev",
-    "branch_name": "feat/assessment-service-core",
+    "branch_name": "feat/assessment-ai-enrichment",
     "target_service": "assessment-service",
     "resume": true
   }
@@ -160,9 +166,9 @@ immediately denied), ensure the following are ready before unattended runs:
 
 ### Graduated Run (`plan_only` → `stage1` → `stage2`)
 
-- **Step 1 (`plan_only`):** Set `"mode": "plan_only"`. Writes plan, persists appraisal immediately, and updates `artifacts/runs/<slug>-ledger.md`.
-- **Step 2 (`stage1`):** Set `"mode": "stage1"`, `"resume": true` (automatically skips already-approved planning, or pass `"skip_planning": true` to force-skip). Stops uncommitted and emits `stage2_resume_args`.
-- **Step 3 (`stage2` — explicit user commit/PR request only):** Pass the emitted `stage2_resume_args` (with `"resume": true`).
++ **Step 1 (`plan_only`):** Set `"mode": "plan_only"`. Writes plan, persists appraisal immediately, and updates `artifacts/runs/<slug>-ledger.md`.
++ **Step 2 (`stage1`):** Set `"mode": "stage1"`, `"resume": true` (automatically skips already-approved planning, or pass `"skip_planning": true` to force-skip). Stops uncommitted and emits `stage2_resume_args`.
++ **Step 3 (`stage2` — explicit user commit/PR request only):** Pass the emitted `stage2_resume_args` (with `"resume": true`).
 
 ---
 
@@ -172,6 +178,7 @@ immediately denied), ensure the following are ready before unattended runs:
 | :--- | :--- | :--- | :--- |
 | `task` | `string` (required) | — | Feature/service description to plan, implement, or ship. |
 | `mode` | `string` | `"stage1"` | `"plan_only"` \| `"stage1"` \| `"stage2"` \| `"full"`. |
+| `pr_scope` | `string` | `"migration"` | `"migration"` (full Go Hexagonal microservice scaffold) \| `"feature"` (tight small-PR budget: target `<= 15–20` files / `<= 800` net LOC enforced by Planner & Appraiser). |
 | `plan_path` | `string` | `""` | Relative path under `artifacts/plans/`. Must exist on disk when `skip_planning=true`. |
 | `skip_planning` | `bool` | `false` | Always skips Plan ↔ Appraise while preserving ledger continuity when `resume=true`. |
 | `resume` | `bool` | `true` | Resumes from `artifacts/runs/<slug>-state.json` after verifying `branch_name`, `plan_path`, and `task_hash`. Set `false` to archive prior ledger and start fresh. |

@@ -25,6 +25,7 @@ import subprocess
 # --- Constants & Hard Guardrails ---
 
 VALID_MODES = {"plan_only", "stage1", "stage2", "full"}
+VALID_PR_SCOPES = {"migration", "feature"}
 VALID_MODELS = {"inherit", "pro", "flash", "flash_lite"}
 PROTECTED_BASE_BRANCHES = {"main", "master"}
 PROTECTED_FEATURE_BRANCHES = {"main", "master", "dev"}
@@ -315,6 +316,29 @@ def run_preflight_cmd(
         return 124, "", f"command timed out after {timeout}s: {' '.join(cmd)}"
     except OSError as exc:
         return 126, "", str(exc)
+
+
+def should_abort_preflight_gh_auth(
+    rc_gh: int, out_gh: str, err_gh: str, env_dict: dict | None = None
+) -> bool:
+    """Return True only if outer-Python env explicitly supplied GH auth and it is invalid.
+
+    INC-016: Antigravity injects `GH_TOKEN`/`ANTIGRAVITY_PLUGIN_SHIM_DIR` into agent
+    `run_command` tool calls, NOT into `run_workflow`'s outer Python process. When neither
+    variable is present in the outer Python env, let GitHub Agent verify auth via Step 0
+    `run_command` instead of false-aborting Phase 0.
+    """
+    if rc_gh == 0:
+        return False
+    env = os.environ if env_dict is None else env_dict
+    has_injected_env = bool(env.get("GH_TOKEN") or env.get("ANTIGRAVITY_PLUGIN_SHIM_DIR"))
+    if not has_injected_env:
+        return False
+    combined = f"{out_gh}\n{err_gh}".lower()
+    return any(
+        tok in combined
+        for tok in ("not logged in", "token has expired", "401", "authentication failed")
+    )
 
 
 def empty_tokens_dict() -> dict:
@@ -627,6 +651,18 @@ MODE = (args.get("mode") or "stage1").strip().lower()
 if MODE not in VALID_MODES:
     raise ValueError(f"Invalid mode '{MODE}'. Expected one of {sorted(VALID_MODES)}.")
 
+PR_SCOPE = (args.get("pr_scope") or "migration").strip().lower()
+if PR_SCOPE not in VALID_PR_SCOPES:
+    raise ValueError(f"Invalid pr_scope '{PR_SCOPE}'. Expected one of {sorted(VALID_PR_SCOPES)}.")
+
+PR_SCOPE_GUIDANCE = (
+    "PR Scope = `feature` (small-PR discipline): keep this PR tightly scoped — target <= 15–20 files and "
+    "<= 800 net LOC; split any larger scope into stacked PRs."
+    if PR_SCOPE == "feature"
+    else "PR Scope = `migration`: new Go Hexagonal microservice scaffold (~40–55 files acceptable when cleanly "
+    "sliced into focused PRs like 011A/011B)."
+)
+
 PLAN_PATH = strip_leading_dot_slash(args.get("plan_path") or "")
 SKIP_PLANNING = bool(args.get("skip_planning", False))
 RESUME = bool(args.get("resume", True))
@@ -821,7 +857,7 @@ VERIFICATION_CHECK_SCHEMA = {
     "properties": {
         "name": {"type": "string"},
         "tier": {"type": "string", "enum": ["tier_a", "tier_b"]},
-        "status": {"type": "string", "enum": ["PASS", "FAIL", "SKIPPED"]},
+        "status": {"type": "string", "enum": ["PASS", "FAIL", "SKIPPED", "DEFERRED_TO_CI"]},
         "command": {"type": "string"},
         "excerpt": {"type": "string"},
     },
@@ -969,6 +1005,8 @@ Mandatory bootloader:
 - Always read `AGENTS.md`, `artifacts/00_PLATFORM_MASTER_SPEC.md`, `artifacts/INCIDENT_LOG.md`, and `artifacts/plans/_TEMPLATE.md` before planning.
 - Inspect canonical Go Hexagonal reference code (`services/core-api/`, `services/content-service/`) and legacy source of truth (`{LEGACY_MODULE_DIR}`).
 - Respect the Shared Run Ledger path provided in every prompt (read-only for you; Python owns all writes to `artifacts/runs/`).
+- Standardize Tier 1 HTTP/CMS client unit tests on socket-free `httptest.NewRecorder` + custom `http.RoundTripper` (never `httptest.NewServer` binding `127.0.0.1`) so sandboxed unit tests pass cleanly on Turn 1.
+- {PR_SCOPE_GUIDANCE}
 Strict write boundaries:
 - During planning / re-planning, you may ONLY write/update the target plan file under `artifacts/plans/NNN-<slug>.md`.
 - NEVER edit Go code, K8s manifests, Terraform, GitHub workflows, `artifacts/00_PLATFORM_MASTER_SPEC.md`, `artifacts/INCIDENT_LOG.md`, `artifacts/appraisals/`, or `artifacts/runs/`.
@@ -989,6 +1027,8 @@ Mandatory rules:
   6. `zero_cost_oci_compliant`: strictly £0 Always Free / localhost kind / GHCR; hardened non-root UID 65532, `readOnlyRootFilesystem: true`, `automountServiceAccountToken: false`.
   7. `legacy_parity_verified`: routes, status codes, DTO fields, error mappings, and rate limits match `{LEGACY_MODULE_DIR}` (or documented intentional deltas).
 - Format `appraisal_markdown` cleanly per `artifacts/appraisals/_TEMPLATE.md`.
+- {PR_SCOPE_GUIDANCE}
+- Note on Tier 2 integration tests: if the Verifier marked `integration_tests` as `DEFERRED_TO_CI` strictly because `/var/run/docker.sock` is unavailable in the unattended sandbox AFTER verifying `go vet -tags=integration ./...` and `go test -tags=integration -run '^$' ./...` compile cleanly, treat that as locally acceptable (GitHub Actions `CI` runs full live Testcontainers on every Draft PR).
 - Never run `git commit`, `git push`, or `gh`."""
 
 EXECUTOR_PROMPT = f"""You are the Executor Agent for `discareer-platform` (`{REPO_DIR}`).
@@ -996,12 +1036,14 @@ Your responsibilities:
 - You are the SOLE writer of tracked implementation and status files (`services/`, `packages/`, `platform/`, `.github/`, `Makefile`, `scripts/`, `artifacts/00_PLATFORM_MASTER_SPEC.md`, and `artifacts/INCIDENT_LOG.md` entries drafted by Planner).
 - NEVER modify `artifacts/runs/` or `artifacts/appraisals/` (orchestrator-owned).
 - Implement the approved plan faithfully, strictly honoring `AGENTS.md` (Hexagonal boundaries, ADR 006 pure Go `testing` stdlib, `INC-010` `QueryExecModeSimpleProtocol`, `INC-013` Kustomize Strategic Merge Patches, `INC-014` zero working-tree leaks, lowercase `discareer`/`.dis` branding, £0 infra).
+- For HTTP/CMS client unit tests, ALWAYS use socket-free `httptest.NewRecorder` + custom `http.RoundTripper` (never `httptest.NewServer` binding `127.0.0.1`) so sandboxed Tier 1 tests pass on Turn 1.
 - Run quick local checks (`gofmt`, targeted `go test -race`) while iterating so your changes compile cleanly before handing off to the independent Verifier.
 - NEVER run `git commit`, `git push`, `git checkout`, or `gh` commands — the GitHub Agent owns all Git/PR operations.
 - Return an accurate file-by-file summary of every file you created, modified, or deleted."""
 
 GITHUB_AGENT_PROMPT = f"""You are the GitHub PR & CI Watcher Agent for `discareer-platform` (`{REPO_DIR}`).
 Non-negotiable safety & operational rules:
+0. AUTH PRE-CHECK: As your VERY FIRST `run_command`, run `{GH_BIN} auth status`. If GitHub CLI is genuinely unauthenticated inside `run_command`, STOP immediately with `ci_status: "aborted"` and report the exact output.
 1. CLI ISOLATION: Always invoke GitHub CLI via `{GH_BIN}`. NEVER chain `gh` and `git` in the same shell command — run them as separate commands.
 2. BRANCH PROTECTION: NEVER push to `main`, `master`, or `{BASE_BRANCH}`. NEVER merge a pull request (`gh pr merge` is strictly forbidden!).
 3. DIRTY-TREE SAFE BRANCHING:
@@ -1055,9 +1097,11 @@ def build_verifier_prompt(
         else "3. Targeted `go vet ./...`, `go vet -tags=integration ./...` (if integration files exist), and `go test -race -cover ./...` in every modified `services/*` and `packages/*` module (or mark `SKIPPED` if no Go modules were modified)."
     )
     tier_b_integration = (
-        f"7. Tier 2 integration tests: if `services/{target_service}` has `//go:build integration` tests, run `cd services/{target_service} && go test -v -tags=integration -race -timeout 5m ./...`. (If none exist, mark `SKIPPED`.)"
+        f"7. Tier 2 integration tests: if `services/{target_service}` has `//go:build integration` tests, run `cd services/{target_service} && go test -count=1 -v -tags=integration -race -timeout 5m ./...` **sandboxed first** (fast-fails `/var/run/docker.sock` in ~1–2s; do NOT burn a 60s `BypassSandbox` prompt timeout).\n"
+        f"   - If it fails due to ANY Go compilation error, race, or test assertion failure -> return `status: \"FAIL\"` and `passed: false`.\n"
+        f"   - If it fails STRICTLY due to unavailable Docker daemon / sandbox socket block (`rootless Docker not found`, `/var/run/docker.sock: operation not permitted`) with zero code errors -> run `cd services/{target_service} && go vet -tags=integration ./... && go test -tags=integration -run '^$' ./...` (compile-only proof, zero `.test` binaries left behind). If vet+compile pass cleanly, mark `integration_tests` as `status: \"DEFERRED_TO_CI\"` (GitHub Actions `CI` runs full live Testcontainers on every Draft PR) and allow `passed: true` when all other checks pass! (If no integration tests exist, mark `SKIPPED`.)"
         if target_service
-        else "7. Tier 2 integration tests: for any modified service/package containing `//go:build integration` tests, run `go test -v -tags=integration -race -timeout 5m ./...`. (If none exist, mark `SKIPPED`.)"
+        else "7. Tier 2 integration tests: for any modified service/package containing `//go:build integration` tests, run `go test -count=1 -v -tags=integration -race -timeout 5m ./...` **sandboxed first** (do NOT wait 60s on `BypassSandbox`). Any code/assertion/race failure -> `FAIL`. If blocked strictly by `/var/run/docker.sock` / rootless Docker unavailable -> verify `go vet -tags=integration ./... && go test -tags=integration -run '^$' ./...` and mark `DEFERRED_TO_CI` (GitHub Actions `CI` runs live Testcontainers on the Draft PR). (If none exist, mark `SKIPPED`.)"
     )
     tier_b_binary = (
         f"8. Binary hygiene (ADR 006): if `services/{target_service}/cmd/server` exists, run:\n"
@@ -1110,7 +1154,7 @@ Execute the **Two-Tier Fast-Fail Verification Gate** in strict order and cap eve
 11. Full secret scan (`INC-014`): run BOTH `gitleaks detect --source . --redact` AND `gitleaks detect --source . --redact --no-git` (0 leaks).
 {smoke_clause}
 
-Return `passed: true` ONLY when every applicable Tier A and Tier B check passed with 0 errors and 0 leaks (`tier_reached: "tier_b"`)."""
+Return `passed: true` ONLY when every applicable Tier A and Tier B check has status `PASS`, `SKIPPED`, or (for Docker-blocked Tier 2 integration tests after vet+compile proof) `DEFERRED_TO_CI` with 0 errors and 0 leaks (`tier_reached: "tier_b"`)."""
 
 
 # --- Phase 0: Fast Local Pre-Flight (<10s, before spending any pro tokens) ---
@@ -1127,25 +1171,45 @@ ledger = RunLedger(
     plan_path=PLAN_PATH,
     resume=RESUME,
 )
+
+
+def abort_preflight(reason: str) -> None:
+    """Persist Phase 0 pre-flight abort into RunLedger before raising (Appraisal 010C NIT #1)."""
+    ledger.set_open_issues([reason])
+    ledger.record_turn(
+        step="aborted",
+        role="Phase 0 Pre-Flight",
+        attempt=1,
+        model="deterministic-host",
+        conversation_id="phase0-preflight",
+        outcome="ABORTED",
+        summary=reason,
+        issues=reason,
+        handoff="Resolve pre-flight blocker before re-running.",
+    )
+    ledger.finalize_run_tokens(empty_tokens_dict(), status="aborted")
+    raise RuntimeError(reason)
+
+
 log(
-    f"Mode={MODE} | Slug={RUN_SLUG} | Resumed={ledger.resumed} (last_step={ledger.state['last_completed_step']}) | "
+    f"Mode={MODE} | Scope={PR_SCOPE} | Slug={RUN_SLUG} | Resumed={ledger.resumed} (last_step={ledger.state['last_completed_step']}) | "
     f"Base={BASE_BRANCH} | Branch={BRANCH_NAME} | Service={TARGET_SERVICE or '(auto)'} | "
     f"DeployTarget={DEPLOY_TARGET or '(auto)'} | SkipPlanning={SKIP_PLANNING}"
 )
 
 rc_git, out_git, err_git = run_preflight_cmd(["git", "rev-parse", "--is-inside-work-tree"], REPO_DIR)
 if rc_git != 0 or out_git != "true":
-    raise RuntimeError(f"Phase 0 Pre-Flight failed: '{REPO_DIR}' is not a Git repository ({err_git}).")
+    abort_preflight(f"Phase 0 Pre-Flight failed: '{REPO_DIR}' is not a Git repository ({err_git}).")
 
 rc_br, current_branch, err_br = run_preflight_cmd(["git", "branch", "--show-current"], REPO_DIR)
 if rc_br != 0:
-    raise RuntimeError(f"Phase 0 Pre-Flight failed reading current branch: {err_br}")
+    abort_preflight(f"Phase 0 Pre-Flight failed reading current branch: {err_br}")
 
 rc_st, porcelain_out, err_st = run_preflight_cmd(
     ["git", "status", "--porcelain", "-uall"], REPO_DIR, strip_output=False
 )
 if rc_st != 0:
-    raise RuntimeError(f"Phase 0 Pre-Flight failed reading git status: {err_st}")
+    abort_preflight(f"Phase 0 Pre-Flight failed reading git status: {err_st}")
 
 dirty_paths = parse_porcelain_paths(porcelain_out)
 log(f"Git pre-flight OK: current_branch='{current_branch}', dirty_entries={len(dirty_paths)}")
@@ -1153,14 +1217,14 @@ log(f"Git pre-flight OK: current_branch='{current_branch}', dirty_entries={len(d
 if MODE in {"stage2", "full"}:
     forbidden_found = [p for p in dirty_paths if is_forbidden_secret_path(p)]
     if forbidden_found:
-        raise RuntimeError(
+        abort_preflight(
             "Phase 0 Pre-Flight aborted: forbidden secret/ephemeral file(s) present in working tree: "
             + ", ".join(forbidden_found)
         )
 
 if MODE == "stage2":
     if current_branch not in {BASE_BRANCH, BRANCH_NAME}:
-        raise RuntimeError(
+        abort_preflight(
             f"Phase 0 Pre-Flight aborted stage2: currently on branch '{current_branch}', "
             f"expected '{BASE_BRANCH}' (with uncommitted stage1 edits) or '{BRANCH_NAME}'. "
             "Switch branches cleanly before running stage2 to avoid mixing unrelated features."
@@ -1170,26 +1234,25 @@ if MODE == "stage2":
             ["git", "rev-list", "--count", f"{BASE_BRANCH}..HEAD"], REPO_DIR
         )
         if rc_ahead == 0 and ahead_cnt.isdigit() and int(ahead_cnt) == 0:
-            raise RuntimeError(
+            abort_preflight(
                 f"Phase 0 Pre-Flight aborted stage2: working tree is clean and '{current_branch}' "
                 f"has 0 commits ahead of '{BASE_BRANCH}' — nothing to commit or open a PR for."
             )
 
 if MODE in {"stage2", "full"}:
     if not os.path.isfile(GH_BIN):
-        raise RuntimeError(f"Phase 0 Pre-Flight failed: GitHub CLI launcher not found at '{GH_BIN}'.")
+        abort_preflight(f"Phase 0 Pre-Flight failed: GitHub CLI launcher not found at '{GH_BIN}'.")
     rc_gh, out_gh, err_gh = run_preflight_cmd([GH_BIN, "auth", "status"], REPO_DIR, timeout=15)
-    gh_combined = f"{out_gh}\n{err_gh}".lower()
     if rc_gh == 0:
         log("GitHub CLI pre-flight OK: authenticated.")
-    elif any(tok in gh_combined for tok in ("not logged in", "token has expired", "401", "authentication failed")):
-        raise RuntimeError(
-            f"Phase 0 Pre-Flight failed: GitHub CLI is not authenticated. Output:\n{out_gh}\n{err_gh}"
+    elif should_abort_preflight_gh_auth(rc_gh, out_gh, err_gh):
+        abort_preflight(
+            f"Phase 0 Pre-Flight failed: GitHub CLI token in env is invalid. Output:\n{out_gh}\n{err_gh}"
         )
     else:
         log(
-            f"GitHub CLI pre-flight note (rc={rc_gh}, likely sandbox network restriction in Python host): "
-            "GitHub Agent will verify auth directly via run_command."
+            f"GitHub CLI pre-flight note (rc={rc_gh}, outer Python host lacks plugin GH_TOKEN/shim per INC-016): "
+            "GitHub Agent will verify auth directly via Step 0 run_command."
         )
 
 
@@ -1283,15 +1346,18 @@ def compact_appraisal_meta(app: dict) -> dict:
 
 
 def compact_verification_meta(ver: dict) -> dict:
+    checks = [
+        {"name": c.get("name", ""), "tier": c.get("tier", ""), "status": c.get("status", "")}
+        for c in (ver.get("checks") or [])[:20]
+    ]
+    deferred = [c["name"] for c in checks if c.get("status") == "DEFERRED_TO_CI"]
     return {
         "passed": bool(ver.get("passed", False)),
         "tier_reached": ver.get("tier_reached", "tier_a"),
         "summary": truncate_text(scrub_ledger_text(ver.get("summary", "")), 400),
         "failed_checks": list(ver.get("failed_checks") or [])[:20],
-        "checks": [
-            {"name": c.get("name", ""), "tier": c.get("tier", ""), "status": c.get("status", "")}
-            for c in (ver.get("checks") or [])[:20]
-        ],
+        "deferred_to_ci_checks": deferred,
+        "checks": checks,
         "bounded_failure_summary": truncate_text(
             scrub_ledger_text(ver.get("bounded_failure_summary", "")), 3000
         ),
@@ -1832,6 +1898,7 @@ async def run_discareer_pipeline(scope):
         return {
             "task": TASK,
             "mode": "stage2",
+            "pr_scope": PR_SCOPE,
             "plan_path": effective_plan_path,
             "skip_planning": True,
             "resume": True,
@@ -1889,6 +1956,7 @@ async def run_discareer_pipeline(scope):
                 "next_stage1_args": {
                     "task": TASK,
                     "mode": "stage1",
+                    "pr_scope": PR_SCOPE,
                     "plan_path": effective_plan_path,
                     "skip_planning": True,
                     "resume": True,
@@ -1949,6 +2017,7 @@ async def run_discareer_pipeline(scope):
                 "next_stage1_args": {
                     "task": TASK,
                     "mode": "stage1",
+                    "pr_scope": PR_SCOPE,
                     "plan_path": effective_plan_path,
                     "skip_planning": True,
                     "resume": True,
@@ -2012,6 +2081,7 @@ async def run_discareer_pipeline(scope):
                     "passed": (verification or {}).get("passed", True),
                     "tier_reached": (verification or {}).get("tier_reached", "tier_b"),
                     "summary": (verification or {}).get("summary", ""),
+                    "deferred_to_ci_checks": (verification or {}).get("deferred_to_ci_checks", []),
                 },
                 "scorecard": ((dual_meta or {}).get("appraiser") or {}).get("scorecard", {}),
                 "stage2_resume_args": make_stage2_resume_args(effective_plan_path),
