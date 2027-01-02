@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -164,7 +165,54 @@ func TestPostgresAssessmentRepo_SessionsLegacyFallbacksAndINC010(t *testing.T) {
 		t.Fatalf("expected career_path_id=1 row in results")
 	}
 
-	// 4. INC-010 Mandatory Gate: assert 0 server-side prepared statements across the pool connection!
+	// 4. Async AI enrichment persistence: NULLIF($12,''), NULL ai_job_id safety (HIGH-02), conditional updates, stale transition.
+	var s1JobIsNull bool
+	if err := pool.QueryRow(ctx, `SELECT ai_job_id IS NULL FROM assessment_sessions WHERE session_id = $1`, s1.SessionID).Scan(&s1JobIsNull); err != nil || !s1JobIsNull {
+		t.Fatalf("HIGH-02: expected NULL ai_job_id for empty string, isNull=%v err=%v", s1JobIsNull, err)
+	}
+	evalNull, evalAI, evalFB := s1, s1, s1
+	evalNull.SessionID, evalNull.Status, evalNull.AIJobID = "33333333-3333-4333-8333-333333333333", domain.StatusEvaluating, ""
+	evalAI.SessionID, evalAI.Status, evalAI.AIJobID = "44444444-4444-4444-8444-444444444444", domain.StatusEvaluating, "aijob-0123456789abcdef01234567"
+	evalFB.SessionID, evalFB.Status, evalFB.AIJobID = "55555555-5555-4555-8555-555555555555", domain.StatusEvaluating, "aijob-fedcba9876543210fedcba98"
+	for _, s := range []domain.AssessmentSession{evalNull, evalAI, evalFB} {
+		if err := repo.CreateSession(ctx, s); err != nil {
+			t.Fatalf("CreateSession(%s): %v", s.SessionID, err)
+		}
+	}
+	if ok, err := repo.CompleteSessionFallback(ctx, evalNull.SessionID, "", now); !errors.Is(err, domain.ErrInvalidInput) || ok {
+		t.Fatalf("empty aiJobID must fail with ErrInvalidInput: ok=%v err=%v", ok, err)
+	}
+	if ok, err := repo.CompleteSessionFallback(ctx, evalNull.SessionID, "aijob-wrong", now); err != nil || ok {
+		t.Fatalf("mismatched aiJobID against NULL row must return false: ok=%v err=%v", ok, err)
+	}
+	if loaded, err := repo.GetSessionByID(ctx, evalAI.SessionID); err != nil || loaded == nil || loaded.AIJobID != evalAI.AIJobID {
+		t.Fatalf("GetSessionByID round-trip failed: %+v err=%v", loaded, err)
+	}
+	if ok, err := repo.CompleteSessionWithAI(ctx, evalAI.SessionID, "aijob-stale", evalAI.Results, now); err != nil || ok {
+		t.Fatalf("stale job must not update: ok=%v err=%v", ok, err)
+	}
+	enriched := append([]domain.CareerMatchDualScore{}, evalAI.Results...)
+	enriched[0].TransitionReadinessScore = 91.5
+	if ok, err := repo.CompleteSessionWithAI(ctx, evalAI.SessionID, evalAI.AIJobID, enriched, now.Add(time.Second)); err != nil || !ok {
+		t.Fatalf("CompleteSessionWithAI expected true: ok=%v err=%v", ok, err)
+	}
+	if ok, err := repo.CompleteSessionWithAI(ctx, evalAI.SessionID, evalAI.AIJobID, enriched, now.Add(2*time.Second)); err != nil || ok {
+		t.Fatalf("CompleteSessionWithAI replay must return false: ok=%v err=%v", ok, err)
+	}
+	if ok, err := repo.TransitionStaleEvaluating(ctx, evalFB.SessionID, now.Add(-time.Second), now); err != nil || ok {
+		t.Fatalf("fresh evaluating row must not transition: ok=%v err=%v", ok, err)
+	}
+	if ok, err := repo.CompleteSessionFallback(ctx, evalFB.SessionID, evalFB.AIJobID, now.Add(time.Second)); err != nil || !ok {
+		t.Fatalf("CompleteSessionFallback expected true: ok=%v err=%v", ok, err)
+	}
+	if ok, err := repo.CompleteSessionFallback(ctx, evalFB.SessionID, evalFB.AIJobID, now.Add(2*time.Second)); err != nil || ok {
+		t.Fatalf("CompleteSessionFallback replay must return false: ok=%v err=%v", ok, err)
+	}
+	if ok, err := repo.TransitionStaleEvaluating(ctx, evalNull.SessionID, now, now.Add(90*time.Second)); err != nil || !ok {
+		t.Fatalf("stale evaluating row must transition: ok=%v err=%v", ok, err)
+	}
+
+	// 5. INC-010 Mandatory Gate: assert 0 server-side prepared statements across the pool connection!
 	var preparedCount int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_prepared_statements`).Scan(&preparedCount); err != nil {
 		t.Fatalf("query pg_prepared_statements: %v", err)

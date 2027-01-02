@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS assessment_sessions (
     status                VARCHAR(32) NOT NULL DEFAULT 'completed'
                               CHECK (status IN ('evaluating', 'completed', 'failed')),
     is_ai_enriched        BOOLEAN NOT NULL DEFAULT FALSE,
+    ai_job_id             VARCHAR(64),
     selected_interests    JSONB NOT NULL DEFAULT '[]'::jsonb,
     selected_career_paths JSONB NOT NULL DEFAULT '[]'::jsonb,
     user_answers          JSONB NOT NULL DEFAULT '[]'::jsonb,

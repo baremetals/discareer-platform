@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -82,30 +84,12 @@ func decodeCareerPathID(raw json.RawMessage) any {
 	return string(raw)
 }
 
-func (r *AssessmentRepo) CreateSession(ctx context.Context, session domain.AssessmentSession) error {
-	interests := session.SelectedInterests
-	if interests == nil {
-		interests = []string{}
-	}
-	selectedPaths := session.SelectedCareerPaths
-	if selectedPaths == nil {
-		selectedPaths = []string{}
-	}
-
-	answersDTO := make([]answerJSON, 0, len(session.UserAnswers))
-	for _, a := range session.UserAnswers {
-		answersDTO = append(answersDTO, answerJSON{
-			QuestionID:           a.QuestionID,
-			SelectedResponseText: a.SelectedResponseText,
-			SelectedOptionKey:    a.SelectedOptionKey,
-		})
-	}
-
-	resultsDTO := make([]careerMatchJSON, 0, len(session.Results))
-	for _, m := range session.Results {
+func encodeResultsJSON(results []domain.CareerMatchDualScore) (string, error) {
+	resultsDTO := make([]careerMatchJSON, 0, len(results))
+	for _, m := range results {
 		cpIDRaw, err := encodeCareerPathID(m.CareerPathID)
 		if err != nil {
-			return fmt.Errorf("encode careerPathId: %w", err)
+			return "", fmt.Errorf("encode careerPathId: %w", err)
 		}
 		roadmap := make([]bridgeRoadmapJSON, 0, len(m.BridgeRoadmap))
 		for _, step := range m.BridgeRoadmap {
@@ -145,6 +129,31 @@ func (r *AssessmentRepo) CreateSession(ctx context.Context, session domain.Asses
 			IsUserSelected:           m.IsUserSelected,
 		})
 	}
+	resultsBytes, err := json.Marshal(resultsDTO)
+	if err != nil {
+		return "", fmt.Errorf("marshal results: %w", err)
+	}
+	return string(resultsBytes), nil
+}
+
+func (r *AssessmentRepo) CreateSession(ctx context.Context, session domain.AssessmentSession) error {
+	interests := session.SelectedInterests
+	if interests == nil {
+		interests = []string{}
+	}
+	selectedPaths := session.SelectedCareerPaths
+	if selectedPaths == nil {
+		selectedPaths = []string{}
+	}
+
+	answersDTO := make([]answerJSON, 0, len(session.UserAnswers))
+	for _, a := range session.UserAnswers {
+		answersDTO = append(answersDTO, answerJSON{
+			QuestionID:           a.QuestionID,
+			SelectedResponseText: a.SelectedResponseText,
+			SelectedOptionKey:    a.SelectedOptionKey,
+		})
+	}
 
 	interestsBytes, err := json.Marshal(interests)
 	if err != nil {
@@ -158,17 +167,17 @@ func (r *AssessmentRepo) CreateSession(ctx context.Context, session domain.Asses
 	if err != nil {
 		return fmt.Errorf("marshal user_answers: %w", err)
 	}
-	resultsBytes, err := json.Marshal(resultsDTO)
+	resultsJSON, err := encodeResultsJSON(session.Results)
 	if err != nil {
-		return fmt.Errorf("marshal results: %w", err)
+		return err
 	}
 
 	const q = `
 		INSERT INTO assessment_sessions (
 			session_id, user_id, firebase_id, status, is_ai_enriched,
 			selected_interests, selected_career_paths, user_answers, results,
-			created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, $10, $11)
+			created_at, updated_at, ai_job_id
+		) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9::jsonb, $10, $11, NULLIF($12, ''))
 	`
 	_, err = r.pool.Exec(ctx, q,
 		session.SessionID,
@@ -179,9 +188,10 @@ func (r *AssessmentRepo) CreateSession(ctx context.Context, session domain.Asses
 		string(interestsBytes),
 		string(pathsBytes),
 		string(answersBytes),
-		string(resultsBytes),
+		resultsJSON,
 		session.CreatedAt.UTC(),
 		session.UpdatedAt.UTC(),
+		strings.TrimSpace(session.AIJobID),
 	)
 	if err != nil {
 		return fmt.Errorf("insert assessment_sessions: %w", err)
@@ -189,16 +199,81 @@ func (r *AssessmentRepo) CreateSession(ctx context.Context, session domain.Asses
 	return nil
 }
 
+const selectSessionCols = `
+	SELECT session_id, user_id, firebase_id, status, is_ai_enriched, COALESCE(ai_job_id, ''),
+	       selected_interests, selected_career_paths, user_answers, results,
+	       created_at, updated_at
+	FROM assessment_sessions
+`
+
 func (r *AssessmentRepo) GetLatestSessionByUserID(ctx context.Context, userID int64) (*domain.AssessmentSession, error) {
-	const q = `
-		SELECT session_id, user_id, firebase_id, status, is_ai_enriched,
-		       selected_interests, selected_career_paths, user_answers, results,
-		       created_at, updated_at
-		FROM assessment_sessions
+	const q = selectSessionCols + `
 		WHERE user_id = $1
 		ORDER BY created_at DESC, session_id DESC
 		LIMIT 1
 	`
+	return scanSession(r.pool.QueryRow(ctx, q, userID))
+}
+
+func (r *AssessmentRepo) GetSessionByID(ctx context.Context, sessionID string) (*domain.AssessmentSession, error) {
+	const q = selectSessionCols + `
+		WHERE session_id = $1
+	`
+	return scanSession(r.pool.QueryRow(ctx, q, sessionID))
+}
+
+func (r *AssessmentRepo) CompleteSessionWithAI(ctx context.Context, sessionID, aiJobID string, results []domain.CareerMatchDualScore, updatedAt time.Time) (bool, error) {
+	jobID := strings.TrimSpace(aiJobID)
+	if jobID == "" {
+		return false, fmt.Errorf("%w: ai_job_id is required", domain.ErrInvalidInput)
+	}
+	resultsJSON, err := encodeResultsJSON(results)
+	if err != nil {
+		return false, err
+	}
+	const q = `
+		UPDATE assessment_sessions
+		SET status = 'completed', is_ai_enriched = TRUE, results = $3::jsonb, updated_at = $4
+		WHERE session_id = $1 AND status = 'evaluating' AND ai_job_id = $2
+	`
+	tag, err := r.pool.Exec(ctx, q, sessionID, jobID, resultsJSON, updatedAt.UTC())
+	if err != nil {
+		return false, fmt.Errorf("complete assessment_sessions with ai: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func (r *AssessmentRepo) CompleteSessionFallback(ctx context.Context, sessionID, aiJobID string, updatedAt time.Time) (bool, error) {
+	jobID := strings.TrimSpace(aiJobID)
+	if jobID == "" {
+		return false, fmt.Errorf("%w: ai_job_id is required", domain.ErrInvalidInput)
+	}
+	const q = `
+		UPDATE assessment_sessions
+		SET status = 'completed', is_ai_enriched = FALSE, updated_at = $3
+		WHERE session_id = $1 AND status = 'evaluating' AND ai_job_id = $2
+	`
+	tag, err := r.pool.Exec(ctx, q, sessionID, jobID, updatedAt.UTC())
+	if err != nil {
+		return false, fmt.Errorf("complete assessment_sessions fallback: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func (r *AssessmentRepo) TransitionStaleEvaluating(ctx context.Context, sessionID string, staleBefore, updatedAt time.Time) (bool, error) {
+	const q = `
+		UPDATE assessment_sessions
+		SET status = 'completed', is_ai_enriched = FALSE, updated_at = $3
+		WHERE session_id = $1 AND status = 'evaluating' AND updated_at <= $2
+	`
+	tag, err := r.pool.Exec(ctx, q, sessionID, staleBefore.UTC(), updatedAt.UTC())
+	if err != nil {
+		return false, fmt.Errorf("transition stale assessment_sessions: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func scanSession(row pgx.Row) (*domain.AssessmentSession, error) {
 	var (
 		session      domain.AssessmentSession
 		interestsRaw []byte
@@ -206,12 +281,13 @@ func (r *AssessmentRepo) GetLatestSessionByUserID(ctx context.Context, userID in
 		answersRaw   []byte
 		resultsRaw   []byte
 	)
-	err := r.pool.QueryRow(ctx, q, userID).Scan(
+	err := row.Scan(
 		&session.SessionID,
 		&session.UserID,
 		&session.FirebaseID,
 		&session.Status,
 		&session.IsAIEnriched,
+		&session.AIJobID,
 		&interestsRaw,
 		&pathsRaw,
 		&answersRaw,
@@ -223,7 +299,7 @@ func (r *AssessmentRepo) GetLatestSessionByUserID(ctx context.Context, userID in
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("query latest assessment_sessions: %w", err)
+		return nil, fmt.Errorf("query assessment_sessions: %w", err)
 	}
 
 	session.CreatedAt = session.CreatedAt.UTC()
