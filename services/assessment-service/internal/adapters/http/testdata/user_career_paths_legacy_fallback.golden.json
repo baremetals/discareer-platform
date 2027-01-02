@@ -1,0 +1,29 @@
+{
+  "data": {
+    "assessmentSessionId": "<dynamic:string>",
+    "createdAt": "<dynamic:number>",
+    "recommendedPaths": [
+      {
+        "careerPathDescription": "Manages financial records, auditing, taxation, and financial compliance for individuals and organizations.",
+        "careerPathId": 1,
+        "careerPathName": "Accountancy",
+        "criticalThresholdsMet": true,
+        "dynamicScore": 0.825,
+        "finalScore": 82.5,
+        "matchDetails": [
+          {
+            "attributeName": "Analytical Thinking",
+            "contributionToScore": 12,
+            "requiredThreshold": 3,
+            "status": "CRITICAL_MET",
+            "userScore": 4
+          }
+        ],
+        "percentageScore": 82.5
+      }
+    ],
+    "userSelectedPaths": []
+  },
+  "message": "Latest assessment responses fetched successfully.",
+  "statusCode": 200
+}

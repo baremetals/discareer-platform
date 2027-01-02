@@ -1,0 +1,342 @@
+{
+  "data": [
+    {
+      "category": "focus_style",
+      "id": "q1_outage_triage",
+      "options": [
+        {
+          "abstractSystems": 2,
+          "ambiguityTolerance": 0,
+          "deepFocus": 2,
+          "key": "opt_1a",
+          "peopleEmpathy": -1,
+          "socialContact": -2,
+          "structurePreference": 0,
+          "text": "Roll up my sleeves to independently inspect the breakdown, analyse what went wrong, and fix the root problem."
+        },
+        {
+          "abstractSystems": -1,
+          "ambiguityTolerance": 0,
+          "deepFocus": -2,
+          "key": "opt_1b",
+          "peopleEmpathy": 2,
+          "socialContact": 2,
+          "structurePreference": 0,
+          "text": "Step into the center of the room to coordinate the team, communicate with affected clients or stakeholders, and keep everyone aligned."
+        }
+      ],
+      "prompt": "An urgent operational crisis occurs just before a critical delivery deadline. Where do you naturally gravitate?",
+      "uiOrder": 1
+    },
+    {
+      "category": "focus_style",
+      "id": "q2_ideal_schedule",
+      "options": [
+        {
+          "abstractSystems": 1,
+          "ambiguityTolerance": 0,
+          "deepFocus": 2,
+          "key": "opt_2a",
+          "peopleEmpathy": -1,
+          "socialContact": -2,
+          "structurePreference": 1,
+          "text": "A clear schedule with continuous, uninterrupted blocks of time to immerse yourself deeply in hands-on work."
+        },
+        {
+          "abstractSystems": -1,
+          "ambiguityTolerance": 1,
+          "deepFocus": -2,
+          "key": "opt_2b",
+          "peopleEmpathy": 2,
+          "socialContact": 2,
+          "structurePreference": -1,
+          "text": "A lively, varied schedule alternating between team discussions, client interactions, and collaborative brainstorming."
+        }
+      ],
+      "prompt": "Looking at your ideal weekly schedule, which type of workday feels most fulfilling and productive to you?",
+      "uiOrder": 2
+    },
+    {
+      "category": "focus_style",
+      "id": "q3_collaboration_mode",
+      "options": [
+        {
+          "abstractSystems": 1,
+          "ambiguityTolerance": -1,
+          "deepFocus": 1,
+          "key": "opt_3a",
+          "peopleEmpathy": -1,
+          "socialContact": -1,
+          "structurePreference": 2,
+          "text": "Clear written briefs, structured updates, and well-defined handoffs that minimise the need for frequent meetings."
+        },
+        {
+          "abstractSystems": -1,
+          "ambiguityTolerance": 1,
+          "deepFocus": -1,
+          "key": "opt_3b",
+          "peopleEmpathy": 2,
+          "socialContact": 2,
+          "structurePreference": -1,
+          "text": "Active, face-to-face discussions, informal catch-ups, and talking through ideas together in real time."
+        }
+      ],
+      "prompt": "When working with colleagues on a shared initiative, which collaboration style feels most natural?",
+      "uiOrder": 3
+    },
+    {
+      "category": "structure_ambiguity",
+      "id": "q4_blank_slate",
+      "options": [
+        {
+          "abstractSystems": 0,
+          "ambiguityTolerance": 2,
+          "deepFocus": 0,
+          "key": "opt_4a",
+          "peopleEmpathy": 0,
+          "socialContact": 0,
+          "structurePreference": -2,
+          "text": "Energised by the blank canvas—I love shaping the direction, trying new approaches, and making decisions as I go."
+        },
+        {
+          "abstractSystems": 0,
+          "ambiguityTolerance": -2,
+          "deepFocus": 0,
+          "key": "opt_4b",
+          "peopleEmpathy": 0,
+          "socialContact": 0,
+          "structurePreference": 2,
+          "text": "Cautious about the lack of clarity—I do my best work when there are clear requirements, standards, and established success metrics first."
+        }
+      ],
+      "prompt": "You are handed a new assignment with virtually no existing guidelines or precedents. How do you feel?",
+      "uiOrder": 4
+    },
+    {
+      "category": "structure_ambiguity",
+      "id": "q5_sudden_pivots",
+      "options": [
+        {
+          "abstractSystems": 0,
+          "ambiguityTolerance": 2,
+          "deepFocus": 0,
+          "key": "opt_5a",
+          "peopleEmpathy": 0,
+          "socialContact": 0,
+          "structurePreference": -1,
+          "text": "Adapt smoothly—rapid shifts keep work engaging, and I enjoy adjusting to new circumstances on the fly."
+        },
+        {
+          "abstractSystems": 0,
+          "ambiguityTolerance": -2,
+          "deepFocus": 0,
+          "key": "opt_5b",
+          "peopleEmpathy": 0,
+          "socialContact": 0,
+          "structurePreference": 2,
+          "text": "Concerned by the disruption—I value consistency, predictability, and methodically seeing a plan through to completion."
+        }
+      ],
+      "prompt": "Partway through a major assignment, priorities shift and the plan changes completely. What is your reaction?",
+      "uiOrder": 5
+    },
+    {
+      "category": "structure_ambiguity",
+      "id": "q6_process_governance",
+      "options": [
+        {
+          "abstractSystems": 1,
+          "ambiguityTolerance": -1,
+          "deepFocus": 0,
+          "key": "opt_6a",
+          "peopleEmpathy": 0,
+          "socialContact": 0,
+          "structurePreference": 2,
+          "text": "They are essential guardrails that protect quality, prevent costly mistakes, and ensure safety and fairness."
+        },
+        {
+          "abstractSystems": -1,
+          "ambiguityTolerance": 2,
+          "deepFocus": 0,
+          "key": "opt_6b",
+          "peopleEmpathy": 0,
+          "socialContact": 0,
+          "structurePreference": -2,
+          "text": "They often create unnecessary red tape and slow down progress; I prefer practical flexibility and common sense."
+        }
+      ],
+      "prompt": "When thinking about formal procedures, compliance checklists, and strict quality standards in your work:",
+      "uiOrder": 6
+    },
+    {
+      "category": "problem_domain",
+      "id": "q7_friday_puzzle",
+      "options": [
+        {
+          "abstractSystems": 2,
+          "ambiguityTolerance": 0,
+          "deepFocus": 1,
+          "key": "opt_7a",
+          "peopleEmpathy": -2,
+          "socialContact": -1,
+          "structurePreference": 1,
+          "text": "Untangling a complex, messy problem—such as troubleshooting an operational bottleneck, reconciling discrepancies, or analyzing data."
+        },
+        {
+          "abstractSystems": -2,
+          "ambiguityTolerance": 1,
+          "deepFocus": -1,
+          "key": "opt_7b",
+          "peopleEmpathy": 2,
+          "socialContact": 1,
+          "structurePreference": -1,
+          "text": "Helping an upset client or colleague work through a difficult situation, restoring their confidence, and finding a positive resolution."
+        }
+      ],
+      "prompt": "Which type of challenge would you be more eager to tackle during a demanding afternoon?",
+      "uiOrder": 7
+    },
+    {
+      "category": "problem_domain",
+      "id": "q8_end_of_project",
+      "options": [
+        {
+          "abstractSystems": 2,
+          "ambiguityTolerance": 0,
+          "deepFocus": 1,
+          "key": "opt_8a",
+          "peopleEmpathy": -2,
+          "socialContact": -1,
+          "structurePreference": 0,
+          "text": "Knowing that every technical detail, calculation, or practical deliverable was completed with impeccable precision and craft."
+        },
+        {
+          "abstractSystems": -2,
+          "ambiguityTolerance": 0,
+          "deepFocus": -1,
+          "key": "opt_8b",
+          "peopleEmpathy": 2,
+          "socialContact": 1,
+          "structurePreference": 0,
+          "text": "Knowing that your effort directly helped a real person, relieved someone's burden, or made a lasting positive difference in their life."
+        }
+      ],
+      "prompt": "At the end of a demanding project or shift, which outcome gives you the greatest personal satisfaction?",
+      "uiOrder": 8
+    },
+    {
+      "category": "problem_domain",
+      "id": "q9_success_benchmark",
+      "options": [
+        {
+          "abstractSystems": 2,
+          "ambiguityTolerance": -1,
+          "deepFocus": 0,
+          "key": "opt_9a",
+          "peopleEmpathy": -2,
+          "socialContact": -1,
+          "structurePreference": 1,
+          "text": "Objective metrics: accuracy rates, quantitative results, budget performance, and concrete bottom-line outcomes."
+        },
+        {
+          "abstractSystems": -2,
+          "ambiguityTolerance": 1,
+          "deepFocus": 0,
+          "key": "opt_9b",
+          "peopleEmpathy": 2,
+          "socialContact": 1,
+          "structurePreference": -1,
+          "text": "Human relationships: client satisfaction, team morale, community impact, and the trust you built with people."
+        }
+      ],
+      "prompt": "When evaluating whether your work was truly successful, what is your most trusted benchmark?",
+      "uiOrder": 9
+    },
+    {
+      "category": "execution_mode",
+      "id": "q10_planning_vs_doing",
+      "options": [
+        {
+          "abstractSystems": 1,
+          "ambiguityTolerance": -2,
+          "deepFocus": 1,
+          "key": "opt_10a",
+          "peopleEmpathy": 0,
+          "socialContact": -1,
+          "structurePreference": 2,
+          "text": "Conduct thorough research and establish a structured plan before taking action, to minimise risk and avoid mistakes."
+        },
+        {
+          "abstractSystems": 0,
+          "ambiguityTolerance": 2,
+          "deepFocus": 0,
+          "key": "opt_10b",
+          "peopleEmpathy": 0,
+          "socialContact": 0,
+          "structurePreference": -2,
+          "text": "Jump straight in with hands-on action, testing ideas immediately and learning through practical experience."
+        }
+      ],
+      "prompt": "When taking on an unfamiliar assignment or problem, which instinct do you trust more?",
+      "uiOrder": 10
+    },
+    {
+      "category": "execution_mode",
+      "id": "q11_ambiguous_brief",
+      "options": [
+        {
+          "abstractSystems": 2,
+          "ambiguityTolerance": 0,
+          "deepFocus": 1,
+          "key": "opt_11a",
+          "peopleEmpathy": -1,
+          "socialContact": -1,
+          "structurePreference": 1,
+          "text": "Review the records, figures, and operational reports to objectively identify exactly where performance fell short."
+        },
+        {
+          "abstractSystems": -1,
+          "ambiguityTolerance": 1,
+          "deepFocus": -1,
+          "key": "opt_11b",
+          "peopleEmpathy": 2,
+          "socialContact": 2,
+          "structurePreference": -1,
+          "text": "Speak directly with the clients or team members involved to listen to their firsthand experiences and frustrations."
+        }
+      ],
+      "prompt": "You receive broad feedback that service delivery or operational quality needs improvement. What is your first step?",
+      "uiOrder": 11
+    },
+    {
+      "category": "execution_mode",
+      "id": "q12_persuasion_style",
+      "options": [
+        {
+          "abstractSystems": 2,
+          "ambiguityTolerance": -1,
+          "deepFocus": 1,
+          "key": "opt_12a",
+          "peopleEmpathy": -1,
+          "socialContact": -1,
+          "structurePreference": 1,
+          "text": "Present a watertight, structured business case supported by objective evidence, clear facts, and realistic projections."
+        },
+        {
+          "abstractSystems": -2,
+          "ambiguityTolerance": 1,
+          "deepFocus": -1,
+          "key": "opt_12b",
+          "peopleEmpathy": 2,
+          "socialContact": 2,
+          "structurePreference": -1,
+          "text": "Have personal, one-on-one conversations to understand what key decision-makers care about most and build emotional buy-in."
+        }
+      ],
+      "prompt": "To convince stakeholders or leadership to approve an important recommendation, which approach feels most natural to you?",
+      "uiOrder": 12
+    }
+  ],
+  "message": "Assessment questions retrieved successfully.",
+  "statusCode": 200
+}

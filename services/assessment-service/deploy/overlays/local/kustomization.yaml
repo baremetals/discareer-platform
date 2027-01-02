@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: discareer/assessment-service
+    newTag: local
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: assessment-service
+        namespace: discareer
+      spec:
+        template:
+          spec:
+            containers:
+              - name: assessment-service
+                imagePullPolicy: Never
+                env:
+                  - name: SANITY_PROJECT_ID
+                    value: "ypw4rxpz"
+                  - name: SANITY_DATASET
+                    value: "production"
+                  - name: CORE_API_GRPC_ADDR
+                    value: "dns:///core-api-grpc.discareer.svc.cluster.local:50051"
+                  - name: RABBITMQ_URL
+                    value: "amqp://discareer:discareer@rabbitmq.messaging.svc.cluster.local:5672/"
+                  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                    value: "otel-lgtm.observability.svc.cluster.local:4317"
+                  - name: OTEL_EXPORTER_OTLP_INSECURE
+                    value: "true"

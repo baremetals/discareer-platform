@@ -14,6 +14,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: content-api-route
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: assessment-api-route
   rateLimit:
     type: Local
     local:
@@ -80,6 +83,41 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: content-public-articles-route
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: "0.0.0.0/0"
+          limit:
+            requests: 30
+            unit: Minute
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: "::/0"
+          limit:
+            requests: 30
+            unit: Minute
+        - limit:
+            requests: 200
+            unit: Minute
+  timeout:
+    http:
+      requestTimeout: 10s
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: assessment-public-policy
+  namespace: discareer
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: assessment-public-route
   rateLimit:
     type: Local
     local:
