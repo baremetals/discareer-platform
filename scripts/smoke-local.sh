@@ -138,4 +138,40 @@ if [ -n "${TOKEN:-}" ]; then
 fi
 echo "content-service smoke checks PASSED."
 
+echo "=== 7. Checking assessment-service public questions, JWT protection & Exact route precedence ==="
+curl -fsS "$GATEWAY_URL/api/assessment/questions" | jq '{statusCode, message, count: (.data | length)}'
+for route_spec in \
+  "POST /api/assessment/submit" \
+  "GET /api/assessment/latest-assessment" \
+  "GET /api/users/me/career-paths" \
+  "GET /api/users/me/all-career-paths"; do
+  METHOD="${route_spec%% *}"
+  ROUTE_PATH="${route_spec#* }"
+  ASSESS_401=$(curl -s -o /dev/null -w "%{http_code}" -X "$METHOD" "$GATEWAY_URL$ROUTE_PATH")
+  if [ "$ASSESS_401" != "401" ]; then
+    echo "Expected HTTP 401 without JWT on $METHOD $ROUTE_PATH, got $ASSESS_401" >&2
+    exit 1
+  fi
+done
+ASSESS_BAD_JWT=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $INVALID_JWT" "$GATEWAY_URL/api/assessment/latest-assessment")
+if [ "$ASSESS_BAD_JWT" != "401" ]; then
+  echo "Expected HTTP 401 with invalid Bearer on /api/assessment/latest-assessment, got $ASSESS_BAD_JWT" >&2
+  exit 1
+fi
+if [ -n "${TOKEN:-}" ]; then
+  # Verify Exact route precedence does not disrupt core-api's /api/users/me
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/users/me" | jq '.data | {id, email}'
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/assessment/latest-assessment" | jq '{statusCode, message}'
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/users/me/career-paths" | jq '{statusCode, message}'
+  curl -fsS -H "Authorization: Bearer $TOKEN" "$GATEWAY_URL/api/users/me/all-career-paths" | jq '{statusCode, message}'
+  if [ "${SMOKE_SUBMIT_ASSESSMENT:-false}" = "true" ]; then
+    curl -fsS -X POST "$GATEWAY_URL/api/assessment/submit" \
+      -H "Authorization: Bearer $TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{"selectedInterests":["Technology"],"selectedCareerPaths":["accountancy"],"responses":[{"questionId":"q1_outage_triage","selectedOptionKey":"opt_1a"}]}' \
+      | jq '{statusCode, sessionId: .data.sessionId, status: .data.status, resultCount: (.data.results | length)}'
+  fi
+fi
+echo "assessment-service smoke checks PASSED."
+
 echo "All local kind smoke checks PASSED."

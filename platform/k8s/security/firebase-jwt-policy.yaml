@@ -20,6 +20,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: content-api-route
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: assessment-api-route
   jwt:
     providers:
       - name: firebase

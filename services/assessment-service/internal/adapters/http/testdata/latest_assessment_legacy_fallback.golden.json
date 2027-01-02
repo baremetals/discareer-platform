@@ -1,0 +1,19 @@
+{
+  "data": {
+    "responses": [
+      {
+        "assessmentSessionId": "legacy-session-001",
+        "createdAt": 1700000000,
+        "id": 101,
+        "questionId": 1,
+        "selectedResponseScore": 5,
+        "selectedResponseText": "Strongly Agree"
+      }
+    ],
+    "selectedCareerPaths": [],
+    "selectedInterests": [],
+    "userId": 42
+  },
+  "message": "Operation successful",
+  "statusCode": 200
+}

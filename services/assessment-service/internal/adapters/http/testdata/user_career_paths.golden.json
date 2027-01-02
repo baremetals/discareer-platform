@@ -1,0 +1,306 @@
+{
+  "data": {
+    "assessmentSessionId": "<dynamic:string>",
+    "createdAt": "<dynamic:string>",
+    "isAiEnriched": false,
+    "recommendedPaths": [
+      {
+        "careerPathDescription": "Manages financial records, auditing, taxation, and financial compliance for individuals and organizations.",
+        "careerPathId": 1,
+        "careerPathName": "Accountancy",
+        "dynamicScore": 0.99,
+        "finalScore": 0.99,
+        "percentageScore": 99
+      },
+      {
+        "careerPathDescription": "Involves the building, renovation, and maintenance of physical structures and infrastructure.",
+        "careerPathId": 7,
+        "careerPathName": "Construction",
+        "dynamicScore": 0.907,
+        "finalScore": 0.907,
+        "percentageScore": 90.7
+      },
+      {
+        "careerPathDescription": "Comprises roles in public safety, law enforcement, and emergency response.",
+        "careerPathId": 10,
+        "careerPathName": "Emergency & Uniform",
+        "dynamicScore": 0.297,
+        "finalScore": 0.297,
+        "percentageScore": 29.7
+      },
+      {
+        "careerPathDescription": "Delivers patient care, clinical diagnosis, therapeutic treatment, and health administration.",
+        "careerPathId": 14,
+        "careerPathName": "Healthcare",
+        "dynamicScore": 0.247,
+        "finalScore": 0.247,
+        "percentageScore": 24.7
+      },
+      {
+        "careerPathDescription": "Includes roles in design, writing, visual arts, and media production.",
+        "careerPathId": 8,
+        "careerPathName": "Creative & Media",
+        "dynamicScore": 0.108,
+        "finalScore": 0.108,
+        "percentageScore": 10.8
+      }
+    ],
+    "results": [
+      {
+        "advisorRationale": "Your assessment demonstrates strong foundational instincts for Accountancy. Targeted execution of the bridge roadmap will rapidly build domain competence.",
+        "bridgeRoadmap": [
+          {
+            "actionType": "skill_upskill",
+            "description": "Focus intensive study on Financial Reporting with hands-on exercises.",
+            "estimatedTimeframe": "Weeks 1–4",
+            "title": "Master Financial Reporting"
+          },
+          {
+            "actionType": "portfolio_evidence",
+            "description": "Construct a public proof-of-work project demonstrating Tax Compliance capabilities.",
+            "estimatedTimeframe": "Weeks 5–8",
+            "title": "Build Tax Compliance Capstone Project"
+          },
+          {
+            "actionType": "networking_credential",
+            "description": "Engage with practitioners and seek feedback on practical implementations of Auditing & Assurance.",
+            "estimatedTimeframe": "Months 3–4",
+            "title": "Accountancy Peer Group & Code Review"
+          }
+        ],
+        "careerPathId": 1,
+        "careerPathSlug": "accountancy",
+        "careerPathTitle": "Accountancy",
+        "coreCompetencies": [
+          "Financial Reporting",
+          "Tax Compliance",
+          "Auditing & Assurance",
+          "Cost & Budget Analysis"
+        ],
+        "dayToDayReality": "Preparation of financial statements, balance sheet reconciliations, budget tracking, and tax compliance. High solo focus, analytical rigor, and adherence to strict regulatory guidelines.",
+        "description": "Manages financial records, auditing, taxation, and financial compliance for individuals and organizations.",
+        "inherentStrengths": [
+          "Strong natural instinct for accountancy core problem-solving rhythms",
+          "High behavioral consistency under structured scenario challenges"
+        ],
+        "isUserSelected": true,
+        "transitionReadinessScore": 92,
+        "workStyleAlignmentTag": "Exceptional Natural Fit",
+        "workStyleFitScore": 99,
+        "workStyleGaps": [
+          "Must adapt to daily workflows specific to Accountancy environments",
+          "Continuous independent domain upskilling required during initial transition"
+        ]
+      },
+      {
+        "advisorRationale": "Your assessment demonstrates strong foundational instincts for Construction. Targeted execution of the bridge roadmap will rapidly build domain competence.",
+        "bridgeRoadmap": [
+          {
+            "actionType": "skill_upskill",
+            "description": "Focus intensive study on Site Safety (HSE) with hands-on exercises.",
+            "estimatedTimeframe": "Weeks 1–4",
+            "title": "Master Site Safety (HSE)"
+          },
+          {
+            "actionType": "portfolio_evidence",
+            "description": "Construct a public proof-of-work project demonstrating Blueprint Interpretation capabilities.",
+            "estimatedTimeframe": "Weeks 5–8",
+            "title": "Build Blueprint Interpretation Capstone Project"
+          },
+          {
+            "actionType": "networking_credential",
+            "description": "Engage with practitioners and seek feedback on practical implementations of Structural Inspection.",
+            "estimatedTimeframe": "Months 3–4",
+            "title": "Construction Peer Group & Code Review"
+          }
+        ],
+        "careerPathId": 7,
+        "careerPathSlug": "construction",
+        "careerPathTitle": "Construction",
+        "coreCompetencies": [
+          "Site Safety (HSE)",
+          "Blueprint Interpretation",
+          "Structural Inspection",
+          "Trade Coordination"
+        ],
+        "dayToDayReality": "Blueprint interpretation, site safety coordination, trade execution, and structural inspections. Practical hands-on delivery following strict health and safety protocols within scheduled project phases.",
+        "description": "Involves the building, renovation, and maintenance of physical structures and infrastructure.",
+        "inherentStrengths": [
+          "Strong natural instinct for construction core problem-solving rhythms",
+          "High behavioral consistency under structured scenario challenges"
+        ],
+        "isUserSelected": false,
+        "transitionReadinessScore": 86.6,
+        "workStyleAlignmentTag": "Exceptional Natural Fit",
+        "workStyleFitScore": 90.7,
+        "workStyleGaps": [
+          "Must adapt to daily workflows specific to Construction environments",
+          "Continuous independent domain upskilling required during initial transition"
+        ]
+      },
+      {
+        "advisorRationale": "Your assessment demonstrates strong foundational instincts for Emergency & Uniform. Targeted execution of the bridge roadmap will rapidly build domain competence.",
+        "bridgeRoadmap": [
+          {
+            "actionType": "skill_upskill",
+            "description": "Focus intensive study on Incident Command with hands-on exercises.",
+            "estimatedTimeframe": "Weeks 1–4",
+            "title": "Master Incident Command"
+          },
+          {
+            "actionType": "portfolio_evidence",
+            "description": "Construct a public proof-of-work project demonstrating Crisis Triage capabilities.",
+            "estimatedTimeframe": "Weeks 5–8",
+            "title": "Build Crisis Triage Capstone Project"
+          },
+          {
+            "actionType": "networking_credential",
+            "description": "Engage with practitioners and seek feedback on practical implementations of Public Safety Protocols.",
+            "estimatedTimeframe": "Months 3–4",
+            "title": "Emergency & Uniform Peer Group & Code Review"
+          }
+        ],
+        "careerPathId": 10,
+        "careerPathSlug": "emergency-uniform",
+        "careerPathTitle": "Emergency & Uniform",
+        "coreCompetencies": [
+          "Incident Command",
+          "Crisis Triage",
+          "Public Safety Protocols",
+          "Situational Awareness"
+        ],
+        "dayToDayReality": "High-readiness response, emergency incident triage, public safety protocols, and crisis management. Team-oriented operations demanding situational awareness, quick decisive action, and calm under intense pressure.",
+        "description": "Comprises roles in public safety, law enforcement, and emergency response.",
+        "inherentStrengths": [
+          "Strong natural instinct for emergency & uniform core problem-solving rhythms",
+          "High behavioral consistency under structured scenario challenges"
+        ],
+        "isUserSelected": false,
+        "transitionReadinessScore": 31.7,
+        "workStyleAlignmentTag": "Challenging Counter-Fit",
+        "workStyleFitScore": 29.7,
+        "workStyleGaps": [
+          "Must adapt to daily workflows specific to Emergency & Uniform environments",
+          "Continuous independent domain upskilling required during initial transition"
+        ]
+      },
+      {
+        "advisorRationale": "Your assessment demonstrates strong foundational instincts for Healthcare. Targeted execution of the bridge roadmap will rapidly build domain competence.",
+        "bridgeRoadmap": [
+          {
+            "actionType": "skill_upskill",
+            "description": "Focus intensive study on Patient Assessment with hands-on exercises.",
+            "estimatedTimeframe": "Weeks 1–4",
+            "title": "Master Patient Assessment"
+          },
+          {
+            "actionType": "portfolio_evidence",
+            "description": "Construct a public proof-of-work project demonstrating Clinical Documentation capabilities.",
+            "estimatedTimeframe": "Weeks 5–8",
+            "title": "Build Clinical Documentation Capstone Project"
+          },
+          {
+            "actionType": "networking_credential",
+            "description": "Engage with practitioners and seek feedback on practical implementations of Compassionate Communication.",
+            "estimatedTimeframe": "Months 3–4",
+            "title": "Healthcare Peer Group & Code Review"
+          }
+        ],
+        "careerPathId": 14,
+        "careerPathSlug": "healthcare",
+        "careerPathTitle": "Healthcare",
+        "coreCompetencies": [
+          "Patient Assessment",
+          "Clinical Documentation",
+          "Compassionate Communication",
+          "Care Plan Execution"
+        ],
+        "dayToDayReality": "Direct patient interactions, clinical documentation, administering care plans, and multidisciplinary coordination. High emotional empathy, active listening, and calm adherence to clinical protocols in dynamic settings.",
+        "description": "Delivers patient care, clinical diagnosis, therapeutic treatment, and health administration.",
+        "inherentStrengths": [
+          "Strong natural instinct for healthcare core problem-solving rhythms",
+          "High behavioral consistency under structured scenario challenges"
+        ],
+        "isUserSelected": false,
+        "transitionReadinessScore": 30,
+        "workStyleAlignmentTag": "Challenging Counter-Fit",
+        "workStyleFitScore": 24.7,
+        "workStyleGaps": [
+          "Must adapt to daily workflows specific to Healthcare environments",
+          "Continuous independent domain upskilling required during initial transition"
+        ]
+      },
+      {
+        "advisorRationale": "Your assessment demonstrates strong foundational instincts for Creative & Media. Targeted execution of the bridge roadmap will rapidly build domain competence.",
+        "bridgeRoadmap": [
+          {
+            "actionType": "skill_upskill",
+            "description": "Focus intensive study on Visual Storytelling with hands-on exercises.",
+            "estimatedTimeframe": "Weeks 1–4",
+            "title": "Master Visual Storytelling"
+          },
+          {
+            "actionType": "portfolio_evidence",
+            "description": "Construct a public proof-of-work project demonstrating Content Strategy capabilities.",
+            "estimatedTimeframe": "Weeks 5–8",
+            "title": "Build Content Strategy Capstone Project"
+          },
+          {
+            "actionType": "networking_credential",
+            "description": "Engage with practitioners and seek feedback on practical implementations of Brand Design.",
+            "estimatedTimeframe": "Months 3–4",
+            "title": "Creative & Media Peer Group & Code Review"
+          }
+        ],
+        "careerPathId": 8,
+        "careerPathSlug": "creative-media",
+        "careerPathTitle": "Creative & Media",
+        "coreCompetencies": [
+          "Visual Storytelling",
+          "Content Strategy",
+          "Brand Design",
+          "Creative Production"
+        ],
+        "dayToDayReality": "Ideating storytelling concepts, designing visual or interactive media, content creation, and client reviews. Iterative, expressive workflows requiring rapid adaptation to creative critique and changing briefs.",
+        "description": "Includes roles in design, writing, visual arts, and media production.",
+        "inherentStrengths": [
+          "Strong natural instinct for creative & media core problem-solving rhythms",
+          "High behavioral consistency under structured scenario challenges"
+        ],
+        "isUserSelected": false,
+        "transitionReadinessScore": 30,
+        "workStyleAlignmentTag": "Challenging Counter-Fit",
+        "workStyleFitScore": 10.8,
+        "workStyleGaps": [
+          "Must adapt to daily workflows specific to Creative & Media environments",
+          "Continuous independent domain upskilling required during initial transition"
+        ]
+      }
+    ],
+    "selectedCareerPaths": [
+      "accountancy"
+    ],
+    "selectedInterests": [
+      "Finance"
+    ],
+    "sessionId": "<dynamic:string>",
+    "status": "completed",
+    "updatedAt": "<dynamic:string>",
+    "userAnswers": [
+      {
+        "questionId": "q1_outage_triage",
+        "selectedOptionKey": "opt_1a",
+        "selectedResponseText": ""
+      },
+      {
+        "questionId": "q4_blank_slate",
+        "selectedOptionKey": "opt_4b",
+        "selectedResponseText": ""
+      }
+    ],
+    "userId": "fb_42",
+    "userSelectedPaths": []
+  },
+  "message": "Latest assessment responses fetched successfully.",
+  "statusCode": 200
+}

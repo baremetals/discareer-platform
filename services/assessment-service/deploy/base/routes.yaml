@@ -1,0 +1,49 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: assessment-public-route
+  namespace: discareer
+spec:
+  parentRefs:
+    - name: discareer-gateway
+      namespace: envoy-gateway-system
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /api/assessment/questions
+          method: GET
+      backendRefs:
+        - name: assessment-service
+          port: 8006
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: assessment-api-route
+  namespace: discareer
+spec:
+  parentRefs:
+    - name: discareer-gateway
+      namespace: envoy-gateway-system
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /api/assessment/submit
+          method: POST
+        - path:
+            type: Exact
+            value: /api/assessment/latest-assessment
+          method: GET
+        - path:
+            type: Exact
+            value: /api/users/me/career-paths
+          method: GET
+        - path:
+            type: Exact
+            value: /api/users/me/all-career-paths
+          method: GET
+      backendRefs:
+        - name: assessment-service
+          port: 8006
